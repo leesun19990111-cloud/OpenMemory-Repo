@@ -35,26 +35,28 @@ namespace OpenMemory {
   public override string ToString() { return System.IO.Path.GetFileNameWithoutExtension(Path); }
  }
  public class MainForm : Form {
-  readonly Color navy = Color.FromArgb(24,43,69), blue = Color.FromArgb(41,99,218);
+  readonly Color navy = Brand.Ink, blue = Brand.Blue;
   ListView files; TextBox details; Label status, count; ComboBox history;
   Button save, restore, scan, add, remove, version, install, export, cancel, addFolder;
   NumericUpDown delay; Session current = new Session(); string currentPath; bool busy, preview;
   CancellationTokenSource cancellation;
   NotifyIcon tray; ToolStripMenuItem traySave,trayOpen,trayReset,trayStartup,trayExit; bool quitting, autoPending;
   public MainForm(bool previewMode,bool startupMode=false,bool trayMode=false) {
-   preview = previewMode; Text="OpenMemory 2.3 · 작업 이어 열기"; Size=new Size(1200,850); MinimumSize=new Size(1120,760); StartPosition=FormStartPosition.CenterScreen;
-   Font=new Font("맑은 고딕",10); BackColor=Color.FromArgb(245,247,251); ForeColor=navy; AutoScaleMode=AutoScaleMode.Dpi;
-   var layout = new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(28,20,28,18), ColumnCount=1, RowCount=8 };
-   foreach(var height in new[]{68,80,48,42}) layout.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
+   preview = previewMode; Text="OpenMemory 2.4 · 작업 이어 열기"; Size=new Size(1200,900); MinimumSize=new Size(1120,820); StartPosition=FormStartPosition.CenterScreen;
+   Font=new Font("맑은 고딕",10); BackColor=Brand.Surface; ForeColor=navy; AutoScaleMode=AutoScaleMode.Dpi;
+   Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+   var layout = new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(34,24,34,18), ColumnCount=1, RowCount=8 };
+   foreach(var height in new[]{114,72,48,46}) layout.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
    layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
    layout.RowStyles.Add(new RowStyle(SizeType.Absolute,46)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,102)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,32));
    Controls.Add(layout);
    var head = new Panel {Dock=DockStyle.Fill};
-   head.Controls.Add(new Label {Text="OpenMemory",Font=new Font("맑은 고딕",24,FontStyle.Bold),AutoSize=true,Location=new Point(0,0)});
-   head.Controls.Add(new Label {Text="프로그램 · 폴더 · 문서를 기억하고, 내일 이어 여세요.",AutoSize=true,ForeColor=Color.FromArgb(96,112,135),Location=new Point(270,19)}); layout.Controls.Add(head,0,0);
+   head.Controls.Add(new PictureBox {Image=Brand.Logo,SizeMode=PictureBoxSizeMode.Zoom,Size=new Size(100,100),Location=new Point(-5,-4)});
+   head.Controls.Add(new Label {Text="OpenMemory",Font=new Font("맑은 고딕",30,FontStyle.Bold),AutoSize=true,Location=new Point(110,0)});
+   head.Controls.Add(new Label {Text="앱·문서·폴더와 창 배치를 기억합니다",Font=new Font("맑은 고딕",12),AutoSize=true,ForeColor=Brand.Muted,Location=new Point(114,62)}); layout.Controls.Add(head,0,0);
    var actions = new FlowLayoutPanel {Dock=DockStyle.Fill,WrapContents=false};
-   save = Button("현재 작업 저장",220,56,true); restore=Button("목록의 작업 열기",220,56,true); scan=Button("열린 작업 새로 확인",180,56,false); cancel=Button("복원 중지",112,56,false); cancel.Enabled=false;
-   actions.Controls.AddRange(new Control[]{save,restore,scan,cancel}); layout.Controls.Add(actions,0,1);
+   save = Button("현재 작업 저장",228,52,true); restore=Button("저장된 파일 열기",228,52,false); remove=Button("목록에서 제외",180,52,false); install=Button("문서 연결 설정",180,52,false); scan=Button("열린 작업 새로 확인",180,34,false); cancel=Button("복원 중지",112,52,false); cancel.Enabled=false;
+   actions.Controls.AddRange(new Control[]{save,restore,remove,install,cancel}); layout.Controls.Add(actions,0,1);
    var saved = new FlowLayoutPanel {Dock=DockStyle.Fill,WrapContents=false};
    saved.Controls.Add(new Label {Text="저장 기록",AutoSize=true,Margin=new Padding(0,10,14,0)});
    history=new ComboBox {Width=370,DropDownStyle=ComboBoxStyle.DropDownList,Margin=new Padding(0,5,12,0)};
@@ -62,17 +64,23 @@ namespace OpenMemory {
    saved.Controls.AddRange(new Control[]{history,export,import}); layout.Controls.Add(saved,0,2);
    var toolbar = new FlowLayoutPanel {Dock=DockStyle.Fill,WrapContents=false};
    count = new Label {Text="작업 0개",AutoSize=true,Margin=new Padding(0,10,12,0)};
-   add=Button("파일 추가",98,32,false); addFolder=Button("폴더 추가",98,32,false); remove=Button("목록에서 제외",126,32,false); version=Button("Revit 버전 지정",138,32,false); install=Button("문서 연결 설정",138,32,false);
-   toolbar.Controls.AddRange(new Control[]{count,add,addFolder,remove,version,install}); layout.Controls.Add(toolbar,0,3);
-   files=new ListView {Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,CheckBoxes=false,GridLines=false,HideSelection=false,BorderStyle=BorderStyle.FixedSingle,BackColor=Color.White};
-   files.Columns.Add("실행순번",75);files.Columns.Add("대상 이름",200);files.Columns.Add("종류",75); files.Columns.Add("프로그램",130); files.Columns.Add("복원 범위 / 확인 사항",330); files.Columns.Add("경로 / 실행 대상",370);
+   add=Button("파일 추가",98,34,false); addFolder=Button("폴더 추가",98,34,false); version=Button("Revit 버전 지정",138,34,false);
+   toolbar.Controls.AddRange(new Control[]{count,add,addFolder,scan,version}); layout.Controls.Add(toolbar,0,3);
+   files=new ListView {Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,CheckBoxes=false,GridLines=false,HideSelection=false,BorderStyle=BorderStyle.None,BackColor=Color.White,OwnerDraw=true};
+   files.SmallImageList=new ImageList {ImageSize=new Size(1,36),ColorDepth=ColorDepth.Depth32Bit};files.SmallImageList.Images.Add(new Bitmap(1,36));
+   files.DrawColumnHeader+=(s,e)=>{using(var brush=new SolidBrush(Color.FromArgb(232,234,240)))e.Graphics.FillRectangle(brush,e.Bounds);TextRenderer.DrawText(e.Graphics,e.Header.Text,Font,new Rectangle(e.Bounds.X+10,e.Bounds.Y,e.Bounds.Width-14,e.Bounds.Height),Brand.Ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);using(var pen=new Pen(Brand.Line))e.Graphics.DrawLine(pen,e.Bounds.Left,e.Bounds.Bottom-1,e.Bounds.Right,e.Bounds.Bottom-1);};
+   files.DrawItem+=(s,e)=>{};
+   files.DrawSubItem+=(s,e)=>{var selected=e.Item.Selected;using(var brush=new SolidBrush(selected?Color.FromArgb(218,232,255):e.ItemIndex%2==0?Color.White:Color.FromArgb(247,248,251)))e.Graphics.FillRectangle(brush,e.Bounds);TextRenderer.DrawText(e.Graphics,e.SubItem.Text,Font,new Rectangle(e.Bounds.X+10,e.Bounds.Y,e.Bounds.Width-16,e.Bounds.Height),files.Enabled?Brand.Ink:Brand.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);};
+   files.Columns.Add("실행순번",94);files.Columns.Add("대상 이름",250);files.Columns.Add("종류",100); files.Columns.Add("프로그램",140); files.Columns.Add("복원 범위 / 확인 사항",470);
+   files.Resize+=(s,e)=>{files.Columns[4].Width=Math.Max(260,files.ClientSize.Width-588);};
    files.SelectedIndexChanged+=(s,e)=> { if(files.SelectedItems.Count > 0) { var entry=(Entry)files.SelectedItems[0].Tag; details.Text=entry.Path + Environment.NewLine + "감지: " + entry.Source + Environment.NewLine + "프로그램: " + (String.IsNullOrEmpty(entry.Executable) ? "Windows 기본 연결 앱" : entry.Executable) + Environment.NewLine + entry.Note + (entry.WindowTitles.Count>0 ? Environment.NewLine + "기록한 창·문서 제목:" + Environment.NewLine + String.Join(Environment.NewLine,entry.WindowTitles.ToArray()) : ""); } };
-   layout.Controls.Add(files,0,4);
+   var listCard=new RoundedPanel {Dock=DockStyle.Fill,DrawBorder=true,Padding=new Padding(2)};listCard.Controls.Add(files);layout.Controls.Add(listCard,0,4);
    var options = new FlowLayoutPanel {Dock=DockStyle.Fill,WrapContents=false};
    options.Controls.Add(new Label {Text="파일 열기 간격",AutoSize=true,Margin=new Padding(0,12,10,0)});
    delay=new NumericUpDown {Minimum=1,Maximum=60,Value=3,Width=58,Margin=new Padding(0,8,8,0)}; options.Controls.Add(delay);
    options.Controls.Add(new Label {Text="초   ·   수정한 내용은 각 프로그램에서 먼저 저장하세요.",AutoSize=true,ForeColor=Color.FromArgb(96,112,135),Margin=new Padding(0,12,0,0)}); layout.Controls.Add(options,0,5);
-   details=new TextBox {Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,BackColor=Color.White,BorderStyle=BorderStyle.FixedSingle,Text="‘현재 작업 저장’으로 작업표시줄 앱, 탐색기 폴더·감지 가능한 문서와 창 위치·크기를 기록합니다.\r\n프로그램만 다시 열리는 항목과 문서까지 복원되는 항목을 구분해서 확인하세요.\r\n창을 닫아도 알림영역 아이콘에 남습니다. 우클릭 메뉴에서 저장·열기·시작 시 자동 복원을 설정할 수 있습니다."}; layout.Controls.Add(details,0,6);
+   details=new TextBox {Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,BackColor=Brand.Info,BorderStyle=BorderStyle.None,Text="현재 작업 저장으로 앱·문서·폴더와 창 위치·크기를 기록합니다.\r\n원본 문서의 수정 내용은 각 앱에서 먼저 저장하세요.\r\n창을 닫아도 트레이에 남습니다. 우클릭 메뉴에서 저장·열기·자동 복원을 설정할 수 있습니다."};
+   var info=new RoundedPanel {Dock=DockStyle.Fill,Fill=Brand.Info,Padding=new Padding(16,14,16,10)};info.Controls.Add(details);layout.Controls.Add(info,0,6);
    status=new Label {Dock=DockStyle.Fill,Text="준비됨 · 파일 내용은 복사하지 않고 경로·창 배치를 이 PC에 저장합니다.",TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(96,112,135)}; layout.Controls.Add(status,0,7);
    save.Click+=async(s,e)=>await CaptureSession(true); scan.Click+=async(s,e)=>await CaptureSession(false); restore.Click+=async(s,e)=>await RestoreAll();
    cancel.Click+=(s,e)=> { if(cancellation!=null) cancellation.Cancel(); };
@@ -91,6 +99,10 @@ namespace OpenMemory {
    };
    FormClosed+=(s,e)=>{if(tray!=null){tray.Visible=false;tray.Dispose();}};
    if(!preview) { RefreshHistory(null); if(history.Items.Count>0) history.SelectedIndex=0; }
+   if(preview) {
+    current.Files=new List<Entry>{new Entry {Path=@"C:\예시\프로젝트 제안서.pptx",Title="프로젝트 제안서.pptx",App="PowerPoint",Note="파일·창 배치",Source="화면 예시"},new Entry {Path=@"C:\예시\레이아웃.psd",Title="레이아웃.psd",App="Photoshop",Note="감지된 파일 경로",Source="화면 예시"},new Entry {Kind="Folder",Path=@"C:\예시\설계 작업",Title="설계 작업",App="파일 탐색기",Note="폴더·창 배치",Source="화면 예시"},new Entry {Kind="Application",Path=@"C:\예시\Figma.exe",Title="Figma",App="Figma",Note="앱 실행·제목 보관",Source="화면 예시"},new Entry {Kind="Browser",Path=@"C:\예시\msedge.exe",Title="Microsoft Edge",App="Edge",Note="마지막 종료 세션·창 배치",Source="화면 예시"}};
+    ShowFiles();files.Items[2].Selected=true;status.Text="화면 미리보기 · 예시 작업 목록 (개인 작업 기록 아님)";
+   }
    if(!preview) {
     SetupTray();
     if(startupMode || trayMode){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
@@ -106,7 +118,7 @@ namespace OpenMemory {
   }
   Control[] mutableControls;
   Button Button(string text,int width,int height,bool primary) {
-   var b=new Button {Text=text,Width=width,Height=height,FlatStyle=FlatStyle.Flat,BackColor=primary?blue:Color.White,ForeColor=primary?Color.White:navy,Margin=new Padding(0,0,12,0),Cursor=Cursors.Hand}; b.FlatAppearance.BorderColor=primary?blue:Color.FromArgb(212,221,234); return b;
+   return new RoundedButton {Text=text,Width=width,Height=height,Primary=primary,BackColor=Brand.Surface,ForeColor=primary?Color.White:navy,Margin=new Padding(0,0,12,0),Cursor=Cursors.Hand};
   }
   void Busy(bool value) { if(value)busy=true; foreach(var c in mutableControls) c.Enabled=!value; cancel.Enabled=value && cancellation!=null; UseWaitCursor=value; if(tray!=null)foreach(var item in new[]{traySave,trayOpen,trayReset,trayStartup,trayExit})item.Enabled=!value; if(!value)busy=false; }
   void Error(Exception e) { details.Text=e.Message; status.Text="작업을 완료하지 못했습니다. 아래 내용을 확인하세요.";Notify(e.Message); }
@@ -196,7 +208,7 @@ namespace OpenMemory {
    try {var n=Startup.ResetSessions(Data.SessionRoot);current=new Session();currentPath=null;RefreshHistory(null);ShowFiles();details.Text="저장된 작업 목록과 제외 설정을 초기화했습니다. 원본 파일은 변경하지 않았습니다.\r\n이전 목록은 OpenMemory의 reset-backups 폴더에 보관됩니다.";status.Text="저장된 작업 초기화 완료 · "+n+"개 기록";Notify(status.Text);}catch(Exception e){Error(e);Notify(e.Message);}
   }
   void SetupTray() {
-   var menu=new ContextMenuStrip();
+   var menu=new ContextMenuStrip {Font=new Font("맑은 고딕",10),BackColor=Color.White,ForeColor=Brand.Ink,Padding=new Padding(4)};
    traySave=new ToolStripMenuItem("현재 작업 저장");traySave.Click+=async(s,e)=>await CaptureSession(true);
    trayReset=new ToolStripMenuItem("저장된 작업 초기화");trayReset.Click+=(s,e)=>ResetSaved();
    trayOpen=new ToolStripMenuItem("저장된 파일 열기");trayOpen.Click+=async(s,e)=>await RestoreLatest();
@@ -208,7 +220,7 @@ namespace OpenMemory {
    var show=new ToolStripMenuItem("목록 창 열기");show.Click+=(s,e)=>Reveal();
    trayExit=new ToolStripMenuItem("OpenMemory 종료");trayExit.Click+=(s,e)=>{autoPending=false;quitting=true;Close();};
    menu.Items.AddRange(new ToolStripItem[]{traySave,trayReset,trayOpen,new ToolStripSeparator(),trayStartup,new ToolStripSeparator(),show,trayExit});
-   tray=new NotifyIcon {Icon=SystemIcons.Application,Text="OpenMemory · 작업 저장과 복원",ContextMenuStrip=menu,Visible=true};tray.DoubleClick+=(s,e)=>Reveal();
+   tray=new NotifyIcon {Icon=this.Icon,Text="OpenMemory · 작업 저장과 복원",ContextMenuStrip=menu,Visible=true};tray.DoubleClick+=(s,e)=>Reveal();
   }
  }
 }

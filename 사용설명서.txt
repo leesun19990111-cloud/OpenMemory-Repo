@@ -1,7 +1,7 @@
-﻿OpenMemory 2.3.0 — 프로그램·문서·폴더와 창 배치 복원
+﻿OpenMemory 2.4.0 — 프로그램·문서·폴더와 창 배치 복원
 
 설치 및 업데이트
-  OpenMemory-Setup-2.3.0-x64.exe를 실행하고 한국어 설치마법사를 따르세요.
+  OpenMemory-Setup-2.4.0-x64.exe를 실행하고 한국어 설치마법사를 따르세요.
   Windows 10/11 64비트, .NET Framework 4.8 이상이 필요합니다.
   현재 사용자 계정의 %LOCALAPPDATA%\Programs\OpenMemory에 설치됩니다.
   기존 OpenMemory는 트레이에서 [OpenMemory 종료]를 선택한 뒤 업데이트하세요.

@@ -1,10 +1,22 @@
-﻿# OpenMemory 2.3.0
+﻿# OpenMemory — Windows 및 macOS
 
-Windows에서 열린 프로그램, 탐색기 폴더, 감지 가능한 문서를 기록하고 다시 여는 한국어 WinForms 앱입니다. 창 위치·크기·최대화·최소화 상태를 추가했습니다. 배포 파일은 release/OpenMemory-Setup-2.3.0-x64.exe입니다. 사용 범위는 사용설명서.txt, 실제 검증 범위는 검증결과.md에 구분해 기록합니다.
+Windows에서 열린 프로그램, 탐색기 폴더, 감지 가능한 문서를 기록하고 다시 여는 한국어 WinForms 앱입니다. 창 위치·크기·최대화·최소화 상태를 추가했습니다. 배포 파일은 release/OpenMemory-Setup-2.4.0-x64.exe입니다. 사용 범위는 사용설명서.txt, 실제 검증 범위는 검증결과.md에 구분해 기록합니다.
 
-## 배포
+## macOS 미리보기
 
-[OpenMemory 2.3 설치 파일](release/OpenMemory-Setup-2.3.0-x64.exe) · [사용설명서](사용설명서.txt) · [검증 결과](검증결과.md)
+macOS 13 이상에서 실행하는 메뉴 막대 앱을 추가했습니다. Apple Silicon과 Intel을 함께 지원합니다. Windows판과 같은 파란 겹친 창 아이콘과 작업 목록 디자인을 사용합니다.
+
+[Mac 설치 파일과 실제 앱 화면](https://github.com/leesun19990111-cloud/OpenMemory-Repo/releases/tag/macos-v3.0.0-preview.1) · [Mac 사용설명서](macos/README.md)
+
+![Mac 앱 실행 화면 · 예시 작업 목록](https://github.com/leesun19990111-cloud/OpenMemory-Repo/releases/download/macos-v3.0.0-preview.1/OpenMemory-macOS-preview.png)
+
+Mac판은 첫 미리보기입니다. 실제 macOS 빌드·단위 검사·앱 실행을 확인했으며, 사용자의 Mac에서 권한을 허용한 Office·Adobe·Finder 복원과 재부팅은 별도 확인이 필요합니다. Apple Developer ID 서명·공증은 없습니다. Revit은 Windows 가상환경에서 Windows판을 사용하세요.
+
+## Windows 배포
+
+[OpenMemory 2.4 설치 파일](release/OpenMemory-Setup-2.4.0-x64.exe) · [사용설명서](사용설명서.txt) · [검증 결과](검증결과.md)
+
+![Windows 앱 실행 화면 · 예시 작업 목록](assets/windows-preview.png)
 
 Windows 10/11 x64, .NET Framework 4.8 이상. 한국어 Inno Setup 6.4.3 마법사로 사용자별 설치·업데이트·제거를 지원합니다. 기본 설치는 Revit 연결을 포함합니다. Adobe 연결은 호환성 검증이 제한된 선택 기능입니다. 설치 EXE는 공인 Authenticode 서명이 없습니다. 개인 세션, 업무 문서, 시험 데이터와 서명 개인 키는 설치 파일에 포함하지 않습니다.
 
@@ -33,7 +45,7 @@ Windows 10/11 x64, .NET Framework 4.8 이상. 한국어 Inno Setup 6.4.3 마법�
 
 ## 빌드와 검사
 
-build.ps1은 .NET Framework 컴파일러와 설치된 Revit API/최신 .NET SDK로 dist/OpenMemory-v2.3.0을 만듭니다. Autodesk DLL은 배포하지 않습니다. build-release.ps1은 빌드, Adobe 로컬 서명 검증, 설명서 복사, Inno Setup 6.4.3 컴파일, SHA-256 기록을 수행합니다. 공인 Windows 서명을 대신하지는 않습니다.
+build.ps1은 .NET Framework 컴파일러와 설치된 Revit API/최신 .NET SDK로 dist/OpenMemory-v2.4.0을 만듭니다. Autodesk DLL은 배포하지 않습니다. build-release.ps1은 빌드, Adobe 로컬 서명 검증, 설명서 복사, Inno Setup 6.4.3 컴파일, SHA-256 기록을 수행합니다. 공인 Windows 서명을 대신하지는 않습니다.
 
 - OpenMemory.exe --self-test <새 폴더>
 - OpenMemory.exe --layout-test <새 폴더> <Fixture.cs를 컴파일한 전용 EXE>

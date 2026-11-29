@@ -1,5 +1,5 @@
-﻿#define AppVersion "2.3.0"
-#define Payload "..\dist\OpenMemory-v2.3.0"
+﻿#define AppVersion "2.4.0"
+#define Payload "..\dist\OpenMemory-v2.4.0"
 [Setup]
 #ifdef TestBuild
 AppId={{7DE58F46-61C7-4C63-BF95-33F5191C372D}
@@ -17,6 +17,7 @@ MinVersion=10.0
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
+SetupIconFile=..\assets\OpenMemory.ico
 DisableWelcomePage=no
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\OpenMemory.exe

@@ -2,8 +2,9 @@ import AppKit
 
 @MainActor final class BrandButton: NSButton {
     var primary = false
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0) }
     override func draw(_ dirtyRect: NSRect) {
-        let blue = NSColor(calibratedRed: 0, green: 0.435, blue: 1, alpha: 1)
+        let blue = NSColor(srgbRed: 0, green: 0.435, blue: 1, alpha: 1)
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 9, yRadius: 9)
         let fill = !isEnabled ? NSColor(calibratedWhite: 0.93, alpha: 1) : primary ? blue : NSColor.white
         fill.setFill(); path.fill()

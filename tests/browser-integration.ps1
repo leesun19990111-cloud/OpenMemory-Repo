@@ -7,7 +7,7 @@ New-Item -ItemType Directory -Path $profilePath -Force | Out-Null
 $browserFile = Split-Path $BrowserPath -Leaf
 $browserName = [IO.Path]::GetFileNameWithoutExtension($BrowserPath)
 $report = New-Object System.Collections.Generic.List[string]
-[void][Reflection.Assembly]::LoadFrom((Join-Path $projectRoot 'dist\OpenMemory-v2.3.0\OpenMemory.exe'))
+[void][Reflection.Assembly]::LoadFrom((Join-Path $projectRoot 'dist\OpenMemory-v2.4.0\OpenMemory.exe'))
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 function Test-Window {
  return @([OpenMemory.Desktop]::Windows().Files | Where-Object { $_.Kind -eq 'Browser' -and $_.DataDirectory -eq $profilePath })

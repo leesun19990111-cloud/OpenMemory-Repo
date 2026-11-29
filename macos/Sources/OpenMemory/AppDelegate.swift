@@ -203,7 +203,10 @@ import OpenMemoryCore
         let field = NSTextField(labelWithString: value); field.lineBreakMode = .byTruncatingTail; field.toolTip = value
         if tableColumn?.identifier.rawValue == "title" {
             let row = NSStackView(); row.orientation = .horizontal; row.spacing = 8
-            let image = NSImageView(); image.image = NSWorkspace.shared.icon(forFile: entry.kind == .app || entry.kind == .web ? entry.appPath : (URL(string: entry.url)?.path ?? entry.appPath))
+            let image = NSImageView()
+            let symbol = entry.kind == .folder ? "folder.fill" : entry.kind == .web ? "globe" : entry.kind == .file ? "doc.text" : "macwindow"
+            image.image = NSImage(systemSymbolName: symbol, accessibilityDescription: entry.appName)
+            image.contentTintColor = entry.kind == .folder ? .systemBlue : .secondaryLabelColor
             image.imageScaling = .scaleProportionallyUpOrDown; image.widthAnchor.constraint(equalToConstant: 20).isActive = true; image.heightAnchor.constraint(equalToConstant: 20).isActive = true
             row.addArrangedSubview(image); row.addArrangedSubview(field); return row
         }

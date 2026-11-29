@@ -4,7 +4,7 @@ $root=Split-Path $PSScriptRoot -Parent
 $folder=Join-Path $root ('test-output\installer-'+[Guid]::NewGuid().ToString('N'))
 $target=Join-Path $folder '설치 시험 & 경로'
 [IO.Directory]::CreateDirectory($folder)|Out-Null
-$setup=Join-Path $root 'release\OpenMemory-Setup-2.3.0-x64.exe'
+$setup=Join-Path $root 'release\OpenMemory-Setup-2.4.0-x64.exe'
 $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $uninstall='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{84774D91-0ED8-4D8B-A6E8-7F407C4B2C82}_is1'
 if($TestBuild){$setup=Join-Path $root 'test-output\installer-build\OpenMemory-Installer-Test.exe';$uninstall='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7DE58F46-61C7-4C63-BF95-33F5191C372D}_is1'}
@@ -27,7 +27,7 @@ function Run-Installer([string]$Components,[string]$Tasks,[string]$Log){
 try{
  Run-Installer 'core' '' 'install.log'
  $installed=Join-Path $target 'OpenMemory.exe'
- if((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $root 'dist\OpenMemory-v2.3.0\OpenMemory.exe')).Hash){throw 'Installed binary differs'}
+ if((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $root 'dist\OpenMemory-v2.4.0\OpenMemory.exe')).Hash){throw 'Installed binary differs'}
  $report.Add('PASS: per-user installation into Unicode, spaces and ampersand path')
  if(!(Test-Path -LiteralPath $uninstall)){throw 'Uninstall registration missing'}
  $report.Add('PASS: Windows installed-app registration created')

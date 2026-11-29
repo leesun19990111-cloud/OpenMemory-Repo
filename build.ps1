@@ -1,11 +1,12 @@
 ﻿$ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
-$outputRoot = Join-Path $projectRoot 'dist\OpenMemory-v2.3.0'
+& (Join-Path $projectRoot 'build-icons.ps1')
+$outputRoot = Join-Path $projectRoot 'dist\OpenMemory-v2.4.0'
 New-Item -ItemType Directory -Path $outputRoot -Force | Out-Null
 $frameworkCompiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $sourceRoot = Join-Path $projectRoot 'src'
-$desktopSources = @('AssemblyInfo.cs','Shared.cs','Desktop.cs','Layout.cs','LayoutTests.cs','Startup.cs','Collector.cs','Adobe.cs','Engine.cs','Program.cs','Tests.cs','IntegrationTests.cs') | ForEach-Object { Join-Path $sourceRoot $_ }
-$desktopArgs = @('/nologo','/target:winexe','/platform:anycpu','/optimize+','/utf8output',('/out:' + (Join-Path $outputRoot 'OpenMemory.exe')),('/win32manifest:' + (Join-Path $sourceRoot 'app.manifest')),'/r:System.dll','/r:System.Core.dll','/r:System.Xml.dll','/r:System.Xml.Linq.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Management.dll') + $desktopSources
+$desktopSources = @('AssemblyInfo.cs','Theme.cs','Shared.cs','Desktop.cs','Layout.cs','LayoutTests.cs','Startup.cs','Collector.cs','Adobe.cs','Engine.cs','Program.cs','Tests.cs','IntegrationTests.cs') | ForEach-Object { Join-Path $sourceRoot $_ }
+$desktopArgs = @('/nologo','/target:winexe','/platform:anycpu','/optimize+','/utf8output',('/out:' + (Join-Path $outputRoot 'OpenMemory.exe')),('/win32manifest:' + (Join-Path $sourceRoot 'app.manifest')),('/win32icon:' + (Join-Path $projectRoot 'assets\OpenMemory.ico')),('/resource:' + (Join-Path $projectRoot 'assets\OpenMemory.png') + ',OpenMemory.Brand.png'),'/r:System.dll','/r:System.Core.dll','/r:System.Xml.dll','/r:System.Xml.Linq.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Management.dll') + $desktopSources
 & $frameworkCompiler @desktopArgs
 if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed' }
 $bridgeSources = @((Join-Path $sourceRoot 'Shared.cs'),(Join-Path $sourceRoot 'RevitBridge.cs'))

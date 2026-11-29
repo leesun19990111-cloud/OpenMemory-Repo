@@ -2,3 +2,6 @@
 *.exe binary
 *.dll binary
 *.zxp binary
+*.ico binary
+*.png binary
+*.sh text eol=lf

@@ -32,11 +32,18 @@ lipo "$APP/Contents/MacOS/OpenMemory" -verify_arch arm64 x86_64
 mkdir -p "$OUT/pkg-root/Applications"
 ditto "$APP" "$OUT/pkg-root/Applications/OpenMemory.app"
 pkgbuild --root "$OUT/pkg-root" --identifier local.openmemory.mac --version 3.0.0 --install-location / "$OUT/artifacts/OpenMemory-$VERSION-universal.pkg"
+if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+  sudo installer -pkg "$OUT/artifacts/OpenMemory-$VERSION-universal.pkg" -target /
+  pkgutil --pkg-info local.openmemory.mac
+  codesign --verify --deep --strict /Applications/OpenMemory.app
+  /Applications/OpenMemory.app/Contents/MacOS/OpenMemory --smoke-test
+fi
 mkdir -p "$OUT/dmg-root"
 ditto "$APP" "$OUT/dmg-root/OpenMemory.app"
 cp "$ROOT/README.md" "$OUT/dmg-root/사용설명서.md"
 if [[ ! -L "$OUT/dmg-root/Applications" ]]; then ln -s /Applications "$OUT/dmg-root/Applications"; fi
 hdiutil create -volname "OpenMemory" -srcfolder "$OUT/dmg-root" -ov -format UDZO "$OUT/artifacts/OpenMemory-$VERSION-universal.dmg"
+hdiutil verify "$OUT/artifacts/OpenMemory-$VERSION-universal.dmg"
 cp "$ROOT/README.md" "$OUT/artifacts/macOS-사용설명서.md"
 (cd "$OUT/artifacts" && shasum -a 256 *.pkg *.dmg > SHA256SUMS.txt)
 echo "Built universal macOS preview: $OUT/artifacts"

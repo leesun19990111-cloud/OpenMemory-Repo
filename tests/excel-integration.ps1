@@ -1,6 +1,6 @@
 ﻿$ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
-$exePath = Join-Path $projectRoot 'dist\OpenMemory-v2.3.0\OpenMemory.exe'
+$exePath = Join-Path $projectRoot 'dist\OpenMemory-v2.4.0\OpenMemory.exe'
 $fixtureRoot = Join-Path $projectRoot ('test-output\excel-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
 $excel = $null
