@@ -31,7 +31,10 @@ codesign --verify --deep --strict "$APP"
 lipo "$APP/Contents/MacOS/OpenMemory" -verify_arch arm64 x86_64
 mkdir -p "$OUT/pkg-root/Applications"
 ditto "$APP" "$OUT/pkg-root/Applications/OpenMemory.app"
-pkgbuild --root "$OUT/pkg-root" --identifier local.openmemory.mac --version 3.0.0 --install-location / "$OUT/artifacts/OpenMemory-$VERSION-universal.pkg"
+pkgbuild --analyze --root "$OUT/pkg-root" "$OUT/components.plist"
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :0:RootRelativeBundlePath' "$OUT/components.plist")" == "Applications/OpenMemory.app" ]]
+/usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$OUT/components.plist"
+pkgbuild --root "$OUT/pkg-root" --component-plist "$OUT/components.plist" --identifier local.openmemory.mac --version 3.0.0 --install-location / "$OUT/artifacts/OpenMemory-$VERSION-universal.pkg"
 if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
   sudo installer -pkg "$OUT/artifacts/OpenMemory-$VERSION-universal.pkg" -target /
   pkgutil --pkg-info local.openmemory.mac
