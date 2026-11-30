@@ -7,6 +7,7 @@ BUNDLE_VERSION=$(python3 -c 'import json; print(json.load(open("../release.json"
 BUILD_NUMBER=$(python3 -c 'import json; print(json.load(open("../release.json"))["macosBuild"])')
 OUT="$ROOT/build"
 APP="$OUT/OpenMemory.app"
+PACKAGE="OpenMemory-$VERSION-universal.pkg"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT/artifacts"
 swift test --parallel
 for ARCH in arm64 x86_64; do
@@ -39,9 +40,9 @@ ditto "$APP" "$OUT/pkg-root/Applications/OpenMemory.app"
 pkgbuild --analyze --root "$OUT/pkg-root" "$OUT/components.plist"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :0:RootRelativeBundlePath' "$OUT/components.plist")" == "Applications/OpenMemory.app" ]]
 /usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$OUT/components.plist"
-pkgbuild --root "$OUT/pkg-root" --component-plist "$OUT/components.plist" --identifier local.openmemory.mac --version "$BUNDLE_VERSION" --install-location / "$OUT/artifacts/OpenMemory-$VERSION-universal.pkg"
+pkgbuild --root "$OUT/pkg-root" --component-plist "$OUT/components.plist" --identifier local.openmemory.mac --version "$BUNDLE_VERSION" --install-location / "$OUT/artifacts/$PACKAGE"
 if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
-  sudo installer -pkg "$OUT/artifacts/OpenMemory-$VERSION-universal.pkg" -target /
+  sudo installer -pkg "$OUT/artifacts/$PACKAGE" -target /
   pkgutil --pkg-info local.openmemory.mac
   codesign --verify --deep --strict /Applications/OpenMemory.app
   /Applications/OpenMemory.app/Contents/MacOS/OpenMemory --smoke-test
@@ -54,4 +55,6 @@ hdiutil create -volname "OpenMemory" -srcfolder "$OUT/dmg-root" -ov -format UDZO
 hdiutil verify "$OUT/artifacts/OpenMemory-$VERSION-universal.dmg"
 cp "$ROOT/README.md" "$OUT/artifacts/macOS-사용설명서.md"
 (cd "$OUT/artifacts" && shasum -a 256 *.pkg *.dmg > SHA256SUMS.txt)
+cp "$OUT/artifacts/$PACKAGE" "$ROOT/../$PACKAGE"
 echo "Built universal macOS preview: $OUT/artifacts"
+echo "Installer: $ROOT/../$PACKAGE"

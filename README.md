@@ -16,6 +16,8 @@ Mac판은 첫 미리보기입니다. 실제 macOS 빌드·단위 검사·앱 실
 
 [OpenMemory 2.6 설치 파일](release/OpenMemory-Setup-2.6.0-x64.exe) · [사용설명서](사용설명서.txt) · [검증 결과](검증결과.md)
 
+빌드가 끝나면 Windows `.exe`와 macOS `.pkg` 설치마법사는 각각 OpenMemory 최상위 폴더에도 복사됩니다. GitHub에서 빌드한 설치판은 릴리즈에서 내려받아 같은 폴더에 둘 수 있습니다.
+
 ![Windows 앱 실행 화면 · 예시 작업 목록](assets/windows-preview.png)
 
 Windows 10/11 x64, .NET Framework 4.8 이상. 한국어 Inno Setup 6.4.3 마법사로 사용자별 설치·업데이트·제거를 지원합니다. 기본 설치는 Revit 연결을 포함합니다. Adobe 연결은 호환성 검증이 제한된 선택 기능입니다. 설치 EXE는 공인 Authenticode 서명이 없습니다. 개인 세션, 업무 문서, 시험 데이터와 서명 개인 키는 설치 파일에 포함하지 않습니다.
