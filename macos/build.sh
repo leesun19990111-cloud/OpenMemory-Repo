@@ -55,6 +55,5 @@ hdiutil create -volname "OpenMemory" -srcfolder "$OUT/dmg-root" -ov -format UDZO
 hdiutil verify "$OUT/artifacts/OpenMemory-$VERSION-universal.dmg"
 cp "$ROOT/README.md" "$OUT/artifacts/macOS-사용설명서.md"
 (cd "$OUT/artifacts" && shasum -a 256 *.pkg *.dmg > SHA256SUMS.txt)
-cp "$OUT/artifacts/$PACKAGE" "$ROOT/../$PACKAGE"
+python3 "$ROOT/workspace-installer.py" "$OUT/artifacts/$PACKAGE" "$ROOT/.."
 echo "Built universal macOS preview: $OUT/artifacts"
-echo "Installer: $ROOT/../$PACKAGE"

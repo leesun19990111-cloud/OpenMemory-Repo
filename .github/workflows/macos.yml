@@ -14,7 +14,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test and package universal application
-        run: bash macos/build.sh
+        run: |
+          old_package=OpenMemory-0.0.0-preview.0-universal.pkg
+          touch "$old_package"
+          bash macos/build.sh
+          test ! -e "$old_package"
+          for package in macos/build/artifacts/*.pkg; do
+            cmp "$package" "${package##*/}"
+          done
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
