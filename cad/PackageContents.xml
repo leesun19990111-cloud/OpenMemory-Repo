@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" Name="OpenMemory Views" AppVersion="2.5.0" ProductCode="{B7D58089-F3DD-4419-AB35-CAC45F48A250}" UpgradeCode="{38E5B272-ABEB-461A-87DE-1B13F3400B19}">
+  <CompanyDetails Name="OpenMemory" />
+  <Components>
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.3" SeriesMax="R24.3" />
+    <ComponentEntry AppName="OpenMemory Views" Version="2.5.0" ModuleName="./Contents/OpenMemory.Cad.dll" AppDescription="Local drawing and view session helper" LoadOnAutoCADStartup="True" />
+  </Components>
+</ApplicationPackage>

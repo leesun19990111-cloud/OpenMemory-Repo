@@ -1,0 +1,27 @@
+name: Windows installer release
+on:
+  push:
+    tags: ['windows-v*']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and publish the tested installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#windows-v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cd release
+          sha256sum --check "OpenMemory-Setup-${version}-x64.sha256"
+          gh release create "$GITHUB_REF_NAME" \
+            "OpenMemory-Setup-${version}-x64.exe" \
+            "OpenMemory-Setup-${version}-x64.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "OpenMemory Windows ${version}" \
+            --notes-file ../installer/RELEASE_NOTES.md

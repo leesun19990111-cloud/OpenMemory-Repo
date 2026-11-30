@@ -1,6 +1,6 @@
 ﻿$ErrorActionPreference = 'Stop'
 $oldExe = Join-Path $PSScriptRoot 'dist\OpenMemory\OpenMemory.exe'
-$newExe = Join-Path $PSScriptRoot 'dist\OpenMemory-v2.4.0\OpenMemory.exe'
+$newExe = Join-Path $PSScriptRoot 'dist\OpenMemory-v2.5.0\OpenMemory.exe'
 [void][Reflection.Assembly]::LoadFrom($newExe)
 $blocked = $false
 $alreadyRunning = $false

@@ -1,5 +1,5 @@
-﻿#define AppVersion "2.4.0"
-#define Payload "..\dist\OpenMemory-v2.4.0"
+﻿#define AppVersion "2.5.0"
+#define Payload "..\dist\OpenMemory-v2.5.0"
 [Setup]
 #ifdef TestBuild
 AppId={{7DE58F46-61C7-4C63-BF95-33F5191C372D}
@@ -45,6 +45,7 @@ Name: "custom"; Description: "사용자 지정 설치"; Flags: iscustom
 [Components]
 Name: "core"; Description: "OpenMemory 프로그램"; Types: standard custom; Flags: fixed
 Name: "revit"; Description: "Revit 문서 연결 (2021·2023·2024·2026·2027, 앱 재시작 필요)"; Types: standard custom
+Name: "cad"; Description: "AutoCAD 2024 도면·현재 뷰 연결 (시험 기능, 앱 재시작 필요)"; Types: standard custom
 Name: "adobe"; Description: "Adobe 문서 연결 (호환성 확인이 필요한 선택 기능, 앱 재시작 필요)"
 
 [Tasks]
@@ -53,6 +54,10 @@ Name: "startup"; Description: "Windows 로그인 시 OpenMemory를 실행하고 
 
 [Files]
 Source: "{#Payload}\OpenMemory.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}\CadBridge\OpenMemory.Cad.bundle\PackageContents.xml"; DestDir: "{app}\CadBridge\OpenMemory.Cad.bundle"; Flags: ignoreversion
+Source: "{#Payload}\CadBridge\OpenMemory.Cad.bundle\Contents\OpenMemory.Cad.dll"; DestDir: "{app}\CadBridge\OpenMemory.Cad.bundle\Contents"; Flags: ignoreversion
+Source: "{#Payload}\CadBridge\OpenMemory.Cad.bundle\PackageContents.xml"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\OpenMemory.Cad.bundle"; Components: cad; Flags: ignoreversion
+Source: "{#Payload}\CadBridge\OpenMemory.Cad.bundle\Contents\OpenMemory.Cad.dll"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\OpenMemory.Cad.bundle\Contents"; Components: cad; Flags: ignoreversion
 Source: "{#Payload}\사용설명서.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\검증결과.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\RevitBridge\2021\OpenMemory.Revit.dll"; DestDir: "{app}\RevitBridge\2021"; Flags: ignoreversion

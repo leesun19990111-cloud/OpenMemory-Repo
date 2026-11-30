@@ -4,7 +4,7 @@ $root=Split-Path $PSScriptRoot -Parent
 $folder=Join-Path $root ('test-output\installer-'+[Guid]::NewGuid().ToString('N'))
 $target=Join-Path $folder '설치 시험 & 경로'
 [IO.Directory]::CreateDirectory($folder)|Out-Null
-$setup=Join-Path $root 'release\OpenMemory-Setup-2.4.0-x64.exe'
+$setup=Join-Path $root 'release\OpenMemory-Setup-2.5.0-x64.exe'
 $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $uninstall='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{84774D91-0ED8-4D8B-A6E8-7F407C4B2C82}_is1'
 if($TestBuild){$setup=Join-Path $root 'test-output\installer-build\OpenMemory-Installer-Test.exe';$uninstall='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7DE58F46-61C7-4C63-BF95-33F5191C372D}_is1'}
@@ -15,6 +15,8 @@ $snapshot=@{}
 $adobeRoot=Join-Path $env:APPDATA 'Adobe\CEP\extensions\local.openmemory.documents'
 $connectionFiles=@('mimetype','index.html','bridge.js','reader.jsx','CSXS\manifest.xml','META-INF\signatures.xml')|ForEach-Object {Join-Path $adobeRoot $_}
 $connectionFiles+=@('2021','2023','2024','2026','2027')|ForEach-Object {Join-Path $env:APPDATA ('Autodesk\Revit\Addins\'+$_+'\OpenMemory.addin')}
+$cadRoot=Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\OpenMemory.Cad.bundle'
+$connectionFiles+=@('PackageContents.xml','Contents\OpenMemory.Cad.dll')|ForEach-Object {Join-Path $cadRoot $_}
 foreach($file in $connectionFiles){$snapshot[$file]=if([IO.File]::Exists($file)){[IO.File]::ReadAllBytes($file)}else{$null}}
 $sessions=@{}
 $sessionRoot=Join-Path $env:LOCALAPPDATA 'OpenMemory\sessions'
@@ -27,29 +29,33 @@ function Run-Installer([string]$Components,[string]$Tasks,[string]$Log){
 try{
  Run-Installer 'core' '' 'install.log'
  $installed=Join-Path $target 'OpenMemory.exe'
- if((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $root 'dist\OpenMemory-v2.4.0\OpenMemory.exe')).Hash){throw 'Installed binary differs'}
+ if((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $root 'dist\OpenMemory-v2.5.0\OpenMemory.exe')).Hash){throw 'Installed binary differs'}
  $report.Add('PASS: per-user installation into Unicode, spaces and ampersand path')
  if(!(Test-Path -LiteralPath $uninstall)){throw 'Uninstall registration missing'}
  $report.Add('PASS: Windows installed-app registration created')
  $p=Start-Process -FilePath $installed -ArgumentList ('--self-test "'+(Join-Path $folder 'installed-unit')+'"') -WindowStyle Hidden -PassThru
  if(!$p.WaitForExit(30000) -or $p.ExitCode -ne 0){throw 'Installed executable failed self-test'}
  $report.Add('PASS: installed executable passes all unit checks')
- Run-Installer 'core,revit,adobe' 'startup' 'upgrade.log'
+ Run-Installer 'core,revit,adobe,cad' 'startup' 'upgrade.log'
+ foreach($relative in @('PackageContents.xml','Contents\OpenMemory.Cad.dll')){if((Get-FileHash -LiteralPath (Join-Path $cadRoot $relative)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $target ('CadBridge\OpenMemory.Cad.bundle\'+$relative))).Hash){throw 'AutoCAD connection payload mismatch'}}
+ $report.Add('PASS: selected AutoCAD 2024 connection installs exact DLL and version-gated bundle')
  if((Get-ItemPropertyValue -LiteralPath $run -Name OpenMemory) -ne ('"'+$installed+'" --startup')){throw 'Startup registration wrong'}
  $report.Add('PASS: upgrade succeeds and login auto-restore uses installed path')
  foreach($year in @('2021','2023','2024','2026','2027')){$manifest=Join-Path $env:APPDATA ('Autodesk\Revit\Addins\'+$year+'\OpenMemory.addin');[xml]$m=[IO.File]::ReadAllText($manifest);if($m.RevitAddIns.AddIn.Assembly -ne (Join-Path $target ('RevitBridge\'+$year+'\OpenMemory.Revit.dll'))){throw 'Revit manifest path wrong'}}
  $report.Add('PASS: selected Revit connections point to installed DLLs for all five versions')
  foreach($relative in @('mimetype','index.html','bridge.js','reader.jsx','CSXS\manifest.xml','META-INF\signatures.xml')){if((Get-FileHash -LiteralPath (Join-Path $adobeRoot $relative)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $target ('AdobeBridge\'+$relative))).Hash){throw 'Adobe connection payload mismatch'}}
  $report.Add('PASS: selected Adobe connection installs the exact signed payload')
- Run-Installer 'core,revit,adobe' '' 'startup-off.log'
+ Run-Installer 'core,revit,adobe,cad' '' 'startup-off.log'
  if((Get-ItemProperty -LiteralPath $run -Name OpenMemory -ErrorAction SilentlyContinue).OpenMemory -eq ('"'+$installed+'" --startup')){throw 'Unchecked startup task remained enabled'}
  $report.Add('PASS: unchecked startup task disables this installation registration')
- Run-Installer 'core,revit,adobe' 'startup' 'startup-on.log'
+ Run-Installer 'core,revit,adobe,cad' 'startup' 'startup-on.log'
  $uninstaller=Join-Path $target 'unins000.exe'
  $p=Start-Process -FilePath $uninstaller -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="'+(Join-Path $folder 'uninstall.log')+'"') -WindowStyle Hidden -PassThru
  if(!$p.WaitForExit(30000) -or $p.ExitCode -ne 0){throw 'Uninstall failed'}
  if((Test-Path -LiteralPath $installed) -or (Test-Path -LiteralPath $uninstall)){throw 'Application or uninstall registration remains'}
  $report.Add('PASS: uninstall removes program files and Windows app registration')
+ if((Test-Path -LiteralPath (Join-Path $cadRoot 'PackageContents.xml')) -or (Test-Path -LiteralPath (Join-Path $cadRoot 'Contents\OpenMemory.Cad.dll'))){throw 'AutoCAD bridge remains after uninstall'}
+ $report.Add('PASS: uninstall removes this AutoCAD bridge')
  $after=(Get-ItemProperty -LiteralPath $run -Name OpenMemory -ErrorAction SilentlyContinue).OpenMemory
  if($after -eq ('"'+$installed+'" --startup')){throw 'Startup registration remains'}
  $report.Add('PASS: uninstall removes its own startup registration')

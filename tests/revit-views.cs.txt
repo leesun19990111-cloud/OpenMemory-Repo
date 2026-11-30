@@ -1,0 +1,61 @@
+// Execute stages 0..6 separately in Revit 2026, with transaction="none".
+// Invoke stage 99 to clean up after a failure. Only the dedicated fixture is saved/closed.
+int stage=0;
+const string key="OpenMemory.ViewTest.2.5";
+var s=AppDomain.CurrentDomain.GetData(key) as Dictionary<string,object>;
+if(stage==0) {
+ if(s!=null)throw new Exception("Previous fixture needs cleanup");
+ var root=@"C:\Users\User\Desktop\Sunny\자동화 작업\OpenMemory";
+ var folder=System.IO.Path.Combine(root,"test-output","revit-views-"+Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(folder);
+ s=new Dictionary<string,object>();s["folder"]=folder;s["previous"]=uiapp.ActiveUIDocument;s["previousView"]=uiapp.ActiveUIDocument.ActiveView;s["checks"]=new List<string>();AppDomain.CurrentDomain.SetData(key,s);
+ var test=app.NewProjectDocument(UnitSystem.Metric);s["fixture"]=test;
+ using(var tr=new Transaction(test,"Create test views")) {tr.Start();var level=Level.Create(test,0);
+ var types=new FilteredElementCollector(test).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().ToArray();
+ var plan=ViewPlan.Create(test,types.First(v=>v.ViewFamily==ViewFamily.FloorPlan).Id,level.Id);plan.Name="OpenMemory Test Plan";s["planId"]=plan.UniqueId;
+ var three=View3D.CreateIsometric(test,types.First(v=>v.ViewFamily==ViewFamily.ThreeDimensional).Id);three.Name="OpenMemory Test 3D";s["threeId"]=three.UniqueId;
+ tr.Commit();}
+ var file=System.IO.Path.Combine(folder,"ViewFixture.rvt");s["file"]=file;test.SaveAs(file,new SaveAsOptions());test.Close(false);
+ s["before"]=System.IO.File.ReadAllBytes(file);var ui=uiapp.OpenAndActivateDocument(file);s["fixture"]=ui.Document;s["ui"]=ui;
+ s["assembly"]=System.Reflection.Assembly.Load(System.IO.File.ReadAllBytes(System.IO.Path.Combine(root,@"dist\OpenMemory-v2.5.0\RevitBridge\2026\OpenMemory.Revit.dll")));
+ ui.ActiveView=(View)ui.Document.GetElement((string)s["planId"]);return new {Stage=stage,Status="Fixture opened",Folder=folder};
+}
+if(s==null)throw new Exception("No fixture");
+var checks=(List<string>)s["checks"];var fixture=(Document)s["fixture"];
+if(stage==99 || stage==6) {
+ try {
+  if(stage==6) {
+   var ui=(UIDocument)s["ui"];var a=(System.Reflection.Assembly)s["assembly"];var helper=a.GetType("OpenMemory.RevitViews");var type=a.GetType("OpenMemory.RevitViewState");
+   var current=((System.Collections.IEnumerable)helper.GetMethod("Capture").Invoke(null,new object[]{ui})).Cast<object>().ToArray();
+   var saved=((System.Collections.IEnumerable)s["saved"]).Cast<object>().ToArray();
+   foreach(var original in saved) {
+    var id=(string)type.GetField("UniqueId").GetValue(original);var restored=current.Single(v=>(string)type.GetField("UniqueId").GetValue(v)==id);
+    foreach(var field in new[]{"Corner1","Corner2"}) {var x=type.GetField(field).GetValue(original);var y=type.GetField(field).GetValue(restored);if(x==null || y==null)continue;var pt=x.GetType();foreach(var axis in new[]{"X","Y","Z"})if(Math.Abs((double)pt.GetField(axis).GetValue(x)-(double)pt.GetField(axis).GetValue(y))>0.01)throw new Exception("Zoom corners mismatch: "+field+axis);}
+   }
+   checks.Add("PASS: closed tab reopened and all captured view identities retained");checks.Add("PASS: zoom/pan corners restored within 0.01 internal units");
+   if(ui.ActiveView.UniqueId!=(string)s["threeId"])throw new Exception("Active view mismatch");checks.Add("PASS: last active tab restored");
+   using(var o=((View3D)ui.ActiveView).GetOrientation())if(!o.ForwardDirection.IsAlmostEqualTo(new XYZ(-1,-1,0).Normalize()))throw new Exception("Camera mismatch");checks.Add("PASS: temporary 3D camera orientation restored");
+
+  }
+ }catch(Exception ex){checks.Add("FAIL: "+ex.Message);throw;}
+ finally {var previous=(UIDocument)s["previous"];if(previous.Document.IsValidObject){uiapp.OpenAndActivateDocument(previous.Document.PathName);previous.ActiveView=(View)s["previousView"];}if(fixture.IsValidObject)fixture.Close(false);System.IO.File.WriteAllLines(System.IO.Path.Combine((string)s["folder"],"results.txt"),checks);AppDomain.CurrentDomain.SetData(key,null);}
+ if(stage==6){if(!((byte[])s["before"]).SequenceEqual(System.IO.File.ReadAllBytes((string)s["file"])))throw new Exception("Source file changed");checks.Add("PASS: source RVT unchanged byte-for-byte after close without save");System.IO.File.WriteAllLines(System.IO.Path.Combine((string)s["folder"],"results.txt"),checks);}
+ return new {Stage=stage,Checks=checks,Folder=s["folder"]};
+}
+var testUi=(UIDocument)s["ui"];var assembly=(System.Reflection.Assembly)s["assembly"];var methods=assembly.GetType("OpenMemory.RevitViews");
+if(stage==1) {
+ testUi.GetOpenUIViews().First(v=>v.ViewId.Equals(fixture.GetElement((string)s["planId"]).Id)).ZoomAndCenterRectangle(new XYZ(-15,-10,0),new XYZ(15,10,0));
+ var three=(View3D)fixture.GetElement((string)s["threeId"]);testUi.ActiveView=three;three.SetOrientation(new ViewOrientation3D(new XYZ(20,20,20),XYZ.BasisZ,new XYZ(-1,-1,0)));testUi.RefreshActiveView();
+}
+if(stage==2)testUi.GetOpenUIViews().First(v=>v.ViewId.Equals(fixture.GetElement((string)s["threeId"]).Id)).ZoomAndCenterRectangle(new XYZ(-10,10,0),new XYZ(10,-10,20));
+if(stage==3) {
+ var saved=methods.GetMethod("Capture").Invoke(null,new object[]{testUi});var items=((System.Collections.IEnumerable)saved).Cast<object>().ToArray();if(items.Length<2)throw new Exception("Missing view tabs");checks.Add("PASS: multiple real Revit tabs captured");
+ var xml=new System.Xml.Serialization.XmlSerializer(saved.GetType());var path=System.IO.Path.Combine((string)s["folder"],"views.xml");using(var w=System.IO.File.CreateText(path))xml.Serialize(w,saved);using(var r=System.IO.File.OpenText(path))s["saved"]=xml.Deserialize(r);checks.Add("PASS: view state reloaded from XML");
+ var type=assembly.GetType("OpenMemory.RevitViewState");s["plan"]=items.Single(v=>(string)type.GetField("UniqueId").GetValue(v)==(string)s["planId"]);s["three"]=items.Single(v=>(string)type.GetField("UniqueId").GetValue(v)==(string)s["threeId"]);
+ testUi.GetOpenUIViews().First(v=>v.ViewId.Equals(fixture.GetElement((string)s["planId"]).Id)).Close();
+ ((View3D)fixture.GetElement((string)s["threeId"])).SetOrientation(new ViewOrientation3D(new XYZ(-30,0,20),XYZ.BasisZ,XYZ.BasisX));
+ testUi.GetOpenUIViews().First(v=>v.ViewId.Equals(fixture.GetElement((string)s["threeId"]).Id)).Zoom(0.2);
+ methods.GetMethod("Activate").Invoke(null,new object[]{testUi,s["plan"]});
+}
+if(stage==4) {methods.GetMethod("Apply").Invoke(null,new object[]{testUi,s["plan"]});methods.GetMethod("Activate").Invoke(null,new object[]{testUi,s["three"]});}
+if(stage==5)methods.GetMethod("Apply").Invoke(null,new object[]{testUi,s["three"]});
+return new {Stage=stage,Status="PASS"};

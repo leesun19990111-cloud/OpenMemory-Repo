@@ -46,7 +46,7 @@ namespace OpenMemory {
       if (Data.Normalize(path).Length == 0) { result.Warnings.Add(kind + " / " + name + ": 저장되지 않았거나 로컬·공유폴더 경로를 읽을 수 없습니다."); continue; }
       var saved = Str(doc, "Saved"); var modified = kind == "한글" ? Str(doc,"Modified") : "";
       var dirty = saved.Equals("False",StringComparison.OrdinalIgnoreCase) || (kind=="PowerPoint" && saved=="0") || modified.Equals("True",StringComparison.OrdinalIgnoreCase);
-      result.Files.Add(new Entry { Path = path, App = kind, Executable = exe, Source = "자동 감지", Note = dirty ? "수정 내용은 원본 앱에서 저장 필요" : "" });
+      result.Files.Add(new Entry { Path = path, App = kind, Executable = exe, Source = "자동 감지", Note = (kind=="AutoCAD"?"도면 경로만 · 뷰 연결 없음 (2024 연결 설치/재시작) · ":"")+(dirty ? "수정 내용은 원본 앱에서 저장 필요" : "") });
      } catch(Exception e) { result.Warnings.Add(kind + " 문서 일부 읽기 실패: " + e.GetBaseException().Message); }
      finally { Release(doc); }
     }

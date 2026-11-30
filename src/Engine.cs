@@ -26,16 +26,18 @@ namespace OpenMemory {
    var session = new Session();
    foreach(var s in results) { session.Files.AddRange(s.Files); session.Warnings.AddRange(s.Warnings); session.Windows.AddRange(s.Windows); }
    var states = Data.Bridges();
+   foreach(var s in Data.Bridges(true).Where(s=>Adobe.Fresh(s.Updated))) {session.Files.AddRange(s.Files);session.Warnings.AddRange(s.Warnings);}
    foreach(var s in states) {
     DateTimeOffset time;
     if(!DateTimeOffset.TryParse(s.Updated, out time) || (DateTimeOffset.UtcNow-time).TotalSeconds > 15) { session.Warnings.Add("Revit " + s.Version + " 응답이 오래되었습니다. 대화상자를 닫고 다시 저장하세요."); continue; }
+    if(s.ViewProtocol<1)session.Warnings.Add("Revit "+s.Version+" 연결은 이전 버전입니다. 뷰를 저장하려면 2.5 설치 후 Revit을 다시 시작하세요.");
     session.Files.AddRange(s.Files); session.Warnings.AddRange(s.Warnings);
    }
    foreach(var p in Process.GetProcessesByName("Revit")) {
     if(!states.Any(s=>s.Pid == p.Id && Adobe.Fresh(s.Updated))) session.Warnings.Add("Revit 문서 연결 없음 · 확인 가능한 창 제목을 기록하고 프로그램만 실행합니다. [문서 연결 설정] 후 Revit을 다음에 재시작하면 모델을 자동 감지합니다. " + p.MainWindowTitle);
     p.Dispose();
    }
-   session.Files = Data.Unique(session.Files.OrderBy(e=>e.Source=="Adobe 문서 연결"?0:1).ThenBy(e=>Data.KindOf(e)=="File"?0:1));
+   session.Files = Data.Unique(session.Files.OrderBy(e=>Data.HasViews(e) || e.Source=="AutoCAD 뷰 연결"?0:e.Source=="Adobe 문서 연결"?1:2).ThenBy(e=>Data.KindOf(e)=="File"?0:1));
    foreach(var e in session.Files.Where(e=>Data.KindOf(e)=="File" && String.IsNullOrEmpty(e.Executable))) {
     var expected=e.App=="PowerPoint"?"POWERPNT":e.App=="Word"?"WINWORD":e.App=="AutoCAD"?"acad":e.App=="한글"?"Hwp":e.App;
     var app=session.Files.FirstOrDefault(a=>(Data.KindOf(a)=="Application" || Data.KindOf(a)=="PackagedApp") && Path.GetFileNameWithoutExtension(a.Executable).Equals(expected,StringComparison.OrdinalIgnoreCase));
@@ -56,6 +58,7 @@ namespace OpenMemory {
    var messages=new List<string>();
    try{messages.Add(InstallRevit());}catch(Exception e){messages.Add("Revit 연결: "+e.Message);}
    try{messages.Add(Adobe.Install());}catch(Exception e){messages.Add("Adobe 연결: "+e.Message);}
+   try{messages.Add(CadClient.Install());}catch(Exception e){messages.Add("AutoCAD 연결: "+e.Message);}
    return String.Join(Environment.NewLine,messages.ToArray());
   }
   public static string Save(Session s) {
@@ -75,7 +78,7 @@ namespace OpenMemory {
    }
   }
   public static string SaveEdited(Session session,string folder=null) {
-   session.Created=DateTimeOffset.Now.ToString("o");session.Schema=2;
+   session.Created=DateTimeOffset.Now.ToString("o");session.Schema=3;
    var path=Path.Combine(folder??Data.SessionRoot,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N").Substring(0,6)+".xml");
    Data.Write(path,session);return path;
   }
@@ -98,6 +101,7 @@ namespace OpenMemory {
     return kind=="Browser" && Desktop.Chromium(e.Path)?"브라우저의 마지막 종료 세션 복원 요청 전달":"프로그램만 실행 · 문서 제목·경로 기록은 보관됨 (파일 복원 아님)";
    }
    if(Data.IsRevit(e.Path)) return await RestoreRevit(e,token);
+   if(Data.IsCad(e.Path) && e.CadView!=null)return await CadClient.Restore(e,token);
    if(Adobe.SupportedExecutable(e.Executable))return await Adobe.Restore(e,token);
    var start = new ProcessStartInfo(e.Path) { UseShellExecute = true };
    // AutoCAD's launcher/Office shell associations reuse an existing application when supported.
@@ -106,7 +110,7 @@ namespace OpenMemory {
   }
   static async Task<string> RestoreRevit(Entry e, CancellationToken token) {
    if(String.IsNullOrEmpty(e.Executable) || !Path.GetFileName(e.Executable).Equals("Revit.exe",StringComparison.OrdinalIgnoreCase) || !File.Exists(e.Executable)) return "Revit 버전 지정 필요: 파일을 선택하고 [Revit 버전 지정]";
-   Func<BridgeState> find = () => Data.Bridges().FirstOrDefault(s=>s.Executable.Equals(e.Executable,StringComparison.OrdinalIgnoreCase));
+   Func<BridgeState> find = () => Data.Bridges().Where(s=>s.Executable.Equals(e.Executable,StringComparison.OrdinalIgnoreCase)).OrderByDescending(s=>s.Files.Any(f=>f.Path.Equals(e.Path,StringComparison.OrdinalIgnoreCase))).FirstOrDefault();
    var host = find();
    if(host == null) {
     // Do not fall back to the default RVT association: it can upgrade a model in the wrong version.
@@ -114,7 +118,7 @@ namespace OpenMemory {
     var manifest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Autodesk","Revit","Addins",year,"OpenMemory.addin");
     if(!File.Exists(manifest)) {
      using(var p=Process.Start(new ProcessStartInfo(e.Executable,Desktop.Quote(e.Path)){UseShellExecute=true})){}
-     return "Revit 모델 열기 요청 전달 (연결 설정 없음 · 파일별 새 창이 열릴 수 있음)";
+     return "Revit 모델 열기 요청 전달 (연결 설정 없음 · 뷰 복원 미지원)";
     }
     bool running = Process.GetProcessesByName("Revit").Any(p=> { try { using(p) return p.MainModule.FileName.Equals(e.Executable,StringComparison.OrdinalIgnoreCase); } catch { return false; } });
     if(!running) using(var p = Process.Start(new ProcessStartInfo(e.Executable) { UseShellExecute = true })) {}
@@ -122,13 +126,14 @@ namespace OpenMemory {
     if(host == null) return "Revit 연결 대기 초과: 시작 화면·추가 기능 허용 창을 확인하고 재시도";
    }
    token.ThrowIfCancellationRequested();
+   if(Data.HasViews(e) && host.ViewProtocol<1)return "Revit 뷰 연결 업데이트 필요: 새 설치 후 Revit을 다시 시작하세요. 뷰 복원 미완료";
    var id = "open-" + host.Pid + "-" + Guid.NewGuid().ToString("N");
    var request = Path.Combine(Data.BridgeRoot,id + ".xml");
    var response = Path.Combine(Data.BridgeRoot,id + ".result.xml");
-   Data.Write(request,new OpenRequest { Pid = host.Pid, Started = host.Started, Path = e.Path, Expires = DateTimeOffset.UtcNow.AddMinutes(3).ToString("o") });
+   Data.Write(request,new OpenRequest { Pid = host.Pid, Started = host.Started, Path = e.Path, RevitViews=e.RevitViews, Expires = DateTimeOffset.UtcNow.AddMinutes(3).ToString("o") });
    try {
     for(int i=0;i<180;i++) {
-     if(File.Exists(response)) { var r = Data.Read<OpenResult>(response); return r.Success ? "Revit 열림 확인" : "Revit: " + r.Message; }
+     if(File.Exists(response)) { var r = Data.Read<OpenResult>(response); return r.Success ? "Revit 열림 확인"+(String.IsNullOrEmpty(r.Message)?"":" · "+r.Message) : "Revit: " + r.Message; }
      await Task.Delay(1000,token);
     }
     return "열림 확인 시간 초과: Revit 대화상자 확인 (이미 처리 중일 수 있음)";

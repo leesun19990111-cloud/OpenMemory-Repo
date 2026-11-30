@@ -19,9 +19,29 @@ namespace OpenMemory {
   public string Source = "";
   public string Note = "";
   public List<string> WindowTitles = new List<string>();
+  public bool ActiveDocument;
+  public List<RevitViewState> RevitViews = new List<RevitViewState>();
+  public CadViewState CadView;
+ }
+ public class ViewPoint {
+  public double X, Y, Z;
+  public ViewPoint() {}
+  public ViewPoint(double x,double y,double z) { X=x;Y=y;Z=z; }
+ }
+ public class RevitViewState {
+  public string UniqueId="", Name="", Type="";
+  public bool Active;
+  public ViewPoint Corner1, Corner2, Eye, Up, Forward;
+ }
+ public class CadViewState {
+  public string Layout="", ViewportHandle="", Captured="";
+  public bool ModelSpace, Perspective;
+  public int ViewportNumber;
+  public double Width, Height, Twist, Lens;
+  public ViewPoint Center, Target, Direction;
  }
  public class Session {
-  public int Schema = 2;
+  public int Schema = 3;
   public string Created = DateTimeOffset.Now.ToString("o");
   public List<Entry> Files = new List<Entry>();
   public List<string> Warnings = new List<string>();
@@ -35,6 +55,8 @@ namespace OpenMemory {
   public int Pid, Left, Top, Width, Height, Show=1, Flags, WorkLeft, WorkTop, WorkWidth, WorkHeight, OffsetX, OffsetY;
  }
  public class BridgeState {
+  public string Host="Revit";
+  public int ViewProtocol;
   public int Pid;
   public long Started;
   public string Updated = "";
@@ -48,6 +70,8 @@ namespace OpenMemory {
   public int Pid;
   public long Started;
   public string Expires = "";
+  public List<RevitViewState> RevitViews = new List<RevitViewState>();
+  public CadViewState CadView;
  }
  public class OpenResult {
   public bool Success;
@@ -57,6 +81,13 @@ namespace OpenMemory {
   internal static string TestRoot=null;
   public static string Root { get { return TestRoot ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenMemory"); } }
   public static string BridgeRoot { get { return System.IO.Path.Combine(Root, "bridge"); } }
+  public static string CadBridgeRoot { get { return System.IO.Path.Combine(Root, "cad-bridge"); } }
+  public static bool Finite(double v) { return !Double.IsNaN(v) && !Double.IsInfinity(v) && Math.Abs(v)<1e15; }
+  public static bool ValidPoint(ViewPoint p) { return p!=null && Finite(p.X) && Finite(p.Y) && Finite(p.Z); }
+  public static bool ValidVector(ViewPoint p) { return ValidPoint(p) && p.X*p.X+p.Y*p.Y+p.Z*p.Z>1e-20; }
+  public static bool HasViews(Entry e) { return e!=null && ((IsRevit(e.Path) && e.RevitViews!=null && e.RevitViews.Count>0) || (IsCad(e.Path) && e.CadView!=null)); }
+  public static bool IsCad(string path) { return new[]{".dwg",".dxf",".dwt"}.Contains(System.IO.Path.GetExtension(path),StringComparer.OrdinalIgnoreCase); }
+  public static bool ValidCadView(CadViewState v) { return v!=null && !String.IsNullOrWhiteSpace(v.Layout) && v.Layout.Length<256 && ValidPoint(v.Center) && ValidPoint(v.Target) && ValidVector(v.Direction) && Finite(v.Width) && v.Width>0 && Finite(v.Height) && v.Height>0 && Finite(v.Twist) && Finite(v.Lens) && v.Lens>0; }
   public static string SessionRoot { get { return System.IO.Path.Combine(Root, "sessions"); } }
   public static string[] SessionFiles(string root) {
    if(!Directory.Exists(root))return new string[0];
@@ -128,12 +159,13 @@ namespace OpenMemory {
    } finally { if (File.Exists(tmp)) File.Delete(tmp); }
   }
   public static bool IsLive(BridgeState s) {
-   try { using(var p = Process.GetProcessById(s.Pid)) return p.ProcessName.Equals("Revit", StringComparison.OrdinalIgnoreCase) && p.StartTime.ToUniversalTime().Ticks == s.Started; } catch { return false; }
+   try { using(var p = Process.GetProcessById(s.Pid)) return p.ProcessName.Equals(s.Host=="AutoCAD"?"acad":"Revit", StringComparison.OrdinalIgnoreCase) && p.StartTime.ToUniversalTime().Ticks == s.Started; } catch { return false; }
   }
-  public static List<BridgeState> Bridges() {
+  public static List<BridgeState> Bridges(bool cad=false) {
    var states = new List<BridgeState>();
-   if (!Directory.Exists(BridgeRoot)) return states;
-   foreach (var path in Directory.GetFiles(BridgeRoot, "state-*.xml")) { try { var s = Read<BridgeState>(path); if (IsLive(s)) states.Add(s); } catch {} }
+   var root=cad?CadBridgeRoot:BridgeRoot;
+   if (!Directory.Exists(root)) return states;
+   foreach (var path in Directory.GetFiles(root, "state-*.xml")) { try { var s = Read<BridgeState>(path); if ((cad?s.Host=="AutoCAD":s.Host=="Revit") && IsLive(s)) states.Add(s); } catch {} }
    return states;
   }
  }

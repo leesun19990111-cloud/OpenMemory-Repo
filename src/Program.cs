@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -42,7 +42,7 @@ namespace OpenMemory {
   CancellationTokenSource cancellation;
   NotifyIcon tray; ToolStripMenuItem traySave,trayOpen,trayReset,trayStartup,trayExit; bool quitting, autoPending;
   public MainForm(bool previewMode,bool startupMode=false,bool trayMode=false) {
-   preview = previewMode; Text="OpenMemory 2.4 · 작업 이어 열기"; Size=new Size(1200,900); MinimumSize=new Size(1120,820); StartPosition=FormStartPosition.CenterScreen;
+   preview = previewMode; Text="OpenMemory 2.5 · 작업 이어 열기"; Size=new Size(1200,900); MinimumSize=new Size(1120,820); StartPosition=FormStartPosition.CenterScreen;
    Font=new Font("맑은 고딕",10); BackColor=Brand.Surface; ForeColor=navy; AutoScaleMode=AutoScaleMode.Dpi;
    Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
    var layout = new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(34,24,34,18), ColumnCount=1, RowCount=8 };
@@ -130,7 +130,7 @@ namespace OpenMemory {
   }
   void RefreshHistory(string select) { history.Items.Clear(); foreach(var p in Engine.History()) history.Items.Add(new HistoryItem {Path=p}); if(select!=null) for(int i=0;i<history.Items.Count;i++) if(((HistoryItem)history.Items[i]).Path==select) {history.SelectedIndex=i;break;} }
   void LoadSession(string path) {
-   try { var s=Data.Read<Session>(path); if((s.Schema!=1 && s.Schema!=2) || s.Files==null || s.Warnings==null) throw new IOException("지원하지 않는 목록 형식입니다."); if(s.Files.Any(e=>e==null || Data.EntryPath(e).Length==0)) throw new IOException("목록에 지원하지 않는 경로가 포함되어 있습니다."); s.ExcludedKeys=new List<string>();s.Files=Data.Unique(s.Files.Where(e=>e.Selected)); current=s; currentPath=path; ShowFiles(); details.Text="저장 시각: " + s.Created + Environment.NewLine + String.Join(Environment.NewLine,s.Warnings.ToArray()); status.Text="목록의 작업을 실행순번대로 엽니다. 제외할 행은 클릭해서 선택하세요."; }
+   try { var s=Data.Read<Session>(path); if((s.Schema!=1 && s.Schema!=2 && s.Schema!=3) || s.Files==null || s.Warnings==null) throw new IOException("지원하지 않는 목록 형식입니다."); if(s.Files.Any(e=>e==null || Data.EntryPath(e).Length==0)) throw new IOException("목록에 지원하지 않는 경로가 포함되어 있습니다."); s.ExcludedKeys=new List<string>();s.Files=Data.Unique(s.Files.Where(e=>e.Selected)); current=s; currentPath=path; ShowFiles(); details.Text="저장 시각: " + s.Created + Environment.NewLine + String.Join(Environment.NewLine,s.Warnings.ToArray()); status.Text="목록의 작업을 실행순번대로 엽니다. 제외할 행은 클릭해서 선택하세요."; }
    catch(Exception e) { Error(e); }
   }
   async Task CaptureSession(bool saveNow) {
@@ -175,10 +175,10 @@ namespace OpenMemory {
    try {
     status.Text="이미 열린 파일을 확인 중…";
     var active=await Engine.Scan(); var open=new HashSet<string>(active.Files.Select(Data.Key),StringComparer.OrdinalIgnoreCase);
-    foreach(var e in selected) {
+    foreach(var e in selected.OrderBy(e=>e.ActiveDocument?1:0)) {
      cancellation.Token.ThrowIfCancellationRequested(); status.Text="복원 " + (processed+1) + "/" + selected.Length + " · " + Data.Label(e);
      string message;
-     if(open.Contains(Data.Key(e))) message="이미 열려 있어 건너뜀";
+     if(open.Contains(Data.Key(e)) && !Data.HasViews(e)) message="이미 열려 있어 건너뜀";
      else { try { message=await Engine.Restore(e,cancellation.Token); } catch(OperationCanceledException) {throw;} catch(Exception ex) {message="실패: " + ex.Message;} }
      details.AppendText(Data.Label(e) + " — " + message + Environment.NewLine); processed++;
      if(processed<selected.Length) await Task.Delay((int)delay.Value*1000,cancellation.Token);

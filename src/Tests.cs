@@ -72,6 +72,22 @@ namespace OpenMemory {
     var hintsPath=Path.Combine(root,"window-hints.xml");Data.Write(hintsPath,coverage);Check(Data.Read<Session>(hintsPath).Files[0].WindowTitles.SequenceEqual(appOnly.WindowTitles),"Unconnected document/window titles survive save and reload");
     var placementSession=new Session {Files=new List<Entry>{removable,remaining},Windows=new List<WindowLayout>{new WindowLayout {EntryKeys=new List<string>{Data.Key(removable)}},new WindowLayout {EntryKeys=new List<string>{Data.Key(remaining)}}}};
     Data.Exclude(placementSession,new[]{removable});Check(placementSession.Windows.Count==1 && placementSession.Windows[0].EntryKeys[0]==Data.Key(remaining),"Excluded document placement is removed while unrelated placement remains");
+    var viewEntry=new Entry {Path=@"C:\Model.rvt",ActiveDocument=true,RevitViews=new List<RevitViewState>{new RevitViewState {UniqueId="stable-view-id",Name="1층 & 단면",Active=true,Corner1=new ViewPoint(-10,20,0),Corner2=new ViewPoint(50,60,0),Eye=new ViewPoint(1,2,3),Up=new ViewPoint(0,0,1),Forward=new ViewPoint(1,0,0)}}};
+    var viewsPath=Path.Combine(root,"views.xml");Data.Write(viewsPath,new Session {Files=new List<Entry>{viewEntry}});var viewRound=Data.Read<Session>(viewsPath).Files[0];
+    Check(viewRound.RevitViews.Count==1 && viewRound.RevitViews[0].UniqueId=="stable-view-id" && viewRound.RevitViews[0].Name=="1층 & 단면","Revit stable view identity and Unicode name survive serialization");
+    Check(viewRound.ActiveDocument && viewRound.RevitViews[0].Active && viewRound.RevitViews[0].Corner2.X==50 && viewRound.RevitViews[0].Eye.Z==3,"Active document, active view, zoom and camera survive serialization");
+    Check(Data.HasViews(viewRound),"Already open Revit document still requires view restore");
+    var oldPath=Path.Combine(root,"old-session.xml");File.WriteAllText(oldPath,"<Session><Schema>2</Schema><Files><Entry><Path>C:\\old.rvt</Path></Entry></Files></Session>");var oldSession=Data.Read<Session>(oldPath);
+    Check(oldSession.Files[0].RevitViews.Count==0 && !Data.HasViews(oldSession.Files[0]),"Old sessions load without invented view state");
+    var cv=new CadViewState {Layout="배치 1",Width=100,Height=50,Lens=50,Center=new ViewPoint(12,34,0),Target=new ViewPoint(1,2,3),Direction=new ViewPoint(0,0,1),Twist=0.25,ViewportHandle="2A",ViewportNumber=3};
+    var cadEntry=new Entry {Path=@"C:\a.dwg",CadView=cv};Data.Write(viewsPath,cadEntry);var cadRound=Data.Read<Entry>(viewsPath);
+    Check(Data.HasViews(cadRound) && Data.ValidCadView(cadRound.CadView) && cadRound.CadView.ViewportHandle=="2A" && cadRound.CadView.Twist==0.25,"CAD layout, viewport identity and camera round trip");
+    cv.Height=Double.NaN;Check(!Data.ValidCadView(cv),"Non-finite CAD camera values rejected");cv.Height=50;
+    cv.Direction=new ViewPoint();Check(!Data.ValidCadView(cv),"Zero camera direction rejected");cv.Direction=new ViewPoint(0,0,1);
+    cv.Width=-1;Check(!Data.ValidCadView(cv),"Negative view dimensions rejected");cv.Width=100;
+    Check(!Data.ValidVector(new ViewPoint(Double.PositiveInfinity,0,1)) && !Data.ValidPoint(null),"Invalid Revit camera points rejected");
+    var requestPath=Path.Combine(root,"view-request.xml");Data.Write(requestPath,new OpenRequest {Path=viewEntry.Path,RevitViews=viewEntry.RevitViews});Check(Data.Read<OpenRequest>(requestPath).RevitViews[0].Active,"View state reaches bridge through request protocol");
+    var viewSession=new Session {Files=new List<Entry>{viewEntry,cadEntry}};Data.Exclude(viewSession,new[]{viewEntry});Check(viewSession.Files.Count==1 && viewSession.Files[0].CadView!=null,"Excluding a document removes its views with no orphaned restore target");
     File.WriteAllLines(Path.Combine(root,"results.txt"),checks);return 0;
    } catch(Exception e) {checks.Add(e.ToString());File.WriteAllLines(Path.Combine(root,"results.txt"),checks);return 1;}
   }

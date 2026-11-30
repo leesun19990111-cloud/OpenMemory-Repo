@@ -14,7 +14,7 @@ try{
  if($LASTEXITCODE -ne 0){throw 'Signing failed'}
  & $signer -verify $zxp
  if($LASTEXITCODE -ne 0){throw 'Adobe signature verification failed'}
- $output=Join-Path $taskRoot 'dist\OpenMemory-v2.4.0'
+ $output=Join-Path $taskRoot 'dist\OpenMemory-v2.5.0'
  $package=Join-Path $output 'AdobeBridge'
  New-Item -ItemType Directory -Path $package -Force | Out-Null
  Copy-Item -LiteralPath $zxp -Destination (Join-Path $output 'OpenMemory-Adobe.zxp') -Force
