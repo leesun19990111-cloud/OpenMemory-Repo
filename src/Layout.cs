@@ -86,20 +86,31 @@ namespace OpenMemory {
    var p=NewPlacement();if(!GetWindowPlacement(new IntPtr(current.Handle),ref p))return false;var target=Target(saved);
    return p.Show==saved.Show && Math.Abs(p.Normal.Left-target.Normal.Left)<=2 && Math.Abs(p.Normal.Top-target.Normal.Top)<=2 && Math.Abs(p.Normal.Right-target.Normal.Right)<=2 && Math.Abs(p.Normal.Bottom-target.Normal.Bottom)<=2;
   }
-  public static async Task<string> Restore(Session session,CancellationToken token) {
+  public static Task<string> Restore(Session session,CancellationToken token) {return RestoreWhileOpening(session,Task.FromResult(0),token,null);}
+  public static async Task<string> RestoreWhileOpening(Session session,Task opening,CancellationToken token,IProgress<string> progress) {
    var saved=Included(session);if(saved.Count==0)return "창 배치 정보 없음 · 업데이트 후 현재 작업을 새로 저장하세요.";
    var pending=new List<WindowLayout>(saved);var used=new HashSet<long>();var observed=new Dictionary<WindowLayout,long>();var failures=new List<string>();int restored=0;
-   var watch=Stopwatch.StartNew();
-   while(pending.Count>0 && watch.Elapsed.TotalSeconds<45) {
-    token.ThrowIfCancellationRequested();var snapshot=await Engine.LayoutSnapshot(token);var current=snapshot.Windows;
+   Stopwatch grace=null;
+   bool folders=saved.Any(w=>w.AppKey.StartsWith("Folder|") || w.AppKey.StartsWith("ShellFolder|"));
+   while(pending.Count>0) {
+    token.ThrowIfCancellationRequested();
+    if(opening.IsCompleted && grace==null)grace=Stopwatch.StartNew();
+    if(grace!=null && grace.Elapsed.TotalSeconds>=45)break;
+    var snapshot=await Engine.LayoutSnapshot(token,folders);var current=snapshot.Windows;
+    var applied=new Dictionary<WindowLayout,WindowLayout>();
     foreach(var w in pending.ToArray()) {
      var match=Match(w,current,saved,used);if(match==null)continue;
      long previous;if(!observed.TryGetValue(w,out previous) || previous!=match.Handle){observed[w]=match.Handle;continue;}
-     bool applied=Apply(w,match);await Task.Delay(600,token);
-     if(applied && Verified(w,match))restored++;else failures.Add(w.Title+" (위치 적용 확인 실패)");
-     pending.Remove(w);used.Add(match.Handle);
+     if(Apply(w,match))applied[w]=match;else {failures.Add(w.Title+" (위치 적용 실패)");pending.Remove(w);}
+     used.Add(match.Handle);
     }
-    if(pending.Count>0)await Task.Delay(1500,token);
+    if(applied.Count>0)await Task.Delay(250,token);
+    foreach(var pair in applied) {
+     if(Verified(pair.Key,pair.Value)){restored++;if(progress!=null)progress.Report("창 배치 적용: "+pair.Key.Title);}
+     else failures.Add(pair.Key.Title+" (위치 적용 확인 실패)");
+     pending.Remove(pair.Key);
+    }
+    if(pending.Count>0)await Task.Delay(350,token);
    }
    failures.AddRange(pending.Select(w=>w.Title+" (창을 찾지 못했거나 구분 불가)"));
    return "창 위치·크기·상태 복원 확인 "+restored+"/"+saved.Count+"개"+(failures.Count>0?Environment.NewLine+String.Join(Environment.NewLine,failures):"");

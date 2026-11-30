@@ -48,6 +48,14 @@ namespace OpenMemory {
     var offscreen=Copy(normal);offscreen.Monitor="disconnected";offscreen.Left=90000;offscreen.Top=90000;Layout.Apply(offscreen,current);
     Wait(()=>Layout.Verified(offscreen,current));var visible=live().Single(w=>w.Handle==current.Handle);Check(Screen.AllScreens.Any(sc=>sc.WorkingArea.IntersectsWith(new Rectangle(visible.Left+visible.OffsetX,visible.Top+visible.OffsetY,visible.Width,visible.Height))),"Disconnected monitor placement is brought onto an actual screen");
     var legacy=Path.Combine(root,"old.xml");File.WriteAllText(legacy,"<Session><Schema>2</Schema><Files/><Warnings/></Session>");Check(Data.Read<Session>(legacy).Windows.Count==0,"Old records without placement information still load");
+    close();start("Layout fixture A — 설계 & 문서");Wait(()=>live().Count==1);
+    var opening=new TaskCompletionSource<bool>();
+    var progressive=Task.Run(()=>Layout.RestoreWhileOpening(s,opening.Task,CancellationToken.None,null));
+    var first=windows.Single(w=>w.Title.StartsWith("Layout fixture A"));
+    Wait(()=>{var match=live().FirstOrDefault(w=>w.Title==first.Title);return match!=null && Layout.Verified(first,match);},15000);
+    Check(!opening.Task.IsCompleted && !progressive.IsCompleted,"First window is positioned before other files finish opening");
+    start("Layout fixture B — 설계 & 문서");Wait(()=>live().Count==2);opening.SetResult(true);
+    Wait(()=>progressive.IsCompleted,15000);Check(progressive.Result.Contains("2/2"),"Later window receives its own placement when it appears");
     return 0;
    }catch(Exception ex){log.Add(ex.ToString());return 1;}
    finally{close();File.WriteAllLines(Path.Combine(root,"results.txt"),log);}

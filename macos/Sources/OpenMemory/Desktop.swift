@@ -101,8 +101,8 @@ enum Desktop {
                           note: kind == .web ? "감지된 URL만 열기 · 전체 탭 목록 아님" : "감지된 경로 열기 · 연결된 창 배치")
         return Validation.entry(entry) ? entry : nil
     }
-    @MainActor static func capture() async -> Session {
-        let apps = apps(), screens = displays()
+    @MainActor static func capture(bundleIDs: Set<String>? = nil) async -> Session {
+        let apps = apps().filter { bundleIDs?.contains($0.bundleID) ?? true }, screens = displays()
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 var session = Session()
@@ -144,8 +144,8 @@ enum Desktop {
             }
         }
     }
-    @MainActor static func liveWindows() async -> [LiveWindow] {
-        let apps = apps(), screens = displays()
+    @MainActor static func liveWindows(bundleIDs: Set<String>? = nil) async -> [LiveWindow] {
+        let apps = apps().filter { bundleIDs?.contains($0.bundleID) ?? true }, screens = displays()
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let deadline = Date().addingTimeInterval(5)

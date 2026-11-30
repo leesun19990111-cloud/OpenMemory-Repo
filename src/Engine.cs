@@ -9,17 +9,37 @@ using System.Xml.Linq;
 
 namespace OpenMemory {
  public static class Engine {
-  public static async Task<Session> Scan() {
-   var jobs = new[]{"Desktop","Folders","Excel","AutoCAD","한글","Word","PowerPoint","Photoshop","Illustrator","InDesign","Adobe"}.Select(kind => Task.Run(() => {
+  public static Task<Session> Scan() {return ScanCore(new[]{"Desktop","Folders","Excel","AutoCAD","한글","Word","PowerPoint","Photoshop","Illustrator","InDesign","Adobe"},CancellationToken.None);}
+  public static string[] RestoreScanKinds(IEnumerable<Entry> entries,Func<string,bool> running) {
+   var kinds=new HashSet<string>{"Desktop"};
+   foreach(var e in entries) {
+    var kind=Data.KindOf(e);if(kind=="Folder" || kind=="ShellFolder")kinds.Add("Folders");
+    if(kind!="File")continue;
+    var app=Data.AppFor(e.Path);
+    var process=app=="Word"?"WINWORD":app=="PowerPoint"?"POWERPNT":app=="AutoCAD"?"acad":app=="한글"?"Hwp":app=="After Effects"?"AfterFX":app=="Premiere Pro"?"Adobe Premiere Pro":app;
+    if(!running(process))continue;
+    if(new[]{"Excel","Word","PowerPoint","AutoCAD","한글","Photoshop","Illustrator","InDesign"}.Contains(app))kinds.Add(app);
+    if(new[]{"Photoshop","Illustrator","InDesign","After Effects","Premiere Pro"}.Contains(app))kinds.Add("Adobe");
+   }
+   return kinds.ToArray();
+  }
+  static bool RunningProcess(string name) {var processes=Process.GetProcessesByName(name);foreach(var p in processes)p.Dispose();return processes.Length>0;}
+  public static Task<Session> ScanForRestore(IEnumerable<Entry> entries,CancellationToken token) {return ScanCore(RestoreScanKinds(entries,RunningProcess),token);}
+  static async Task<Session> ScanCore(IEnumerable<string> kinds,CancellationToken token) {
+   var jobs = kinds.Select(kind => Task.Run(() => {
     string output = Path.Combine(Data.Root,"scan", Guid.NewGuid().ToString("N") + ".xml");
     try {
      var start = new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath, "--collect " + kind + " \"" + output + "\"") { UseShellExecute = false, CreateNoWindow = true };
      using(var p = Process.Start(start)) {
-      if (!p.WaitForExit(18000)) { p.Kill(); p.WaitForExit(3000); return new Session { Warnings = new List<string>{kind + " 응답 시간 초과: 열린 대화상자를 닫고 다시 시도하세요."} }; }
+      try {
+       var timer=Stopwatch.StartNew();
+       while(!p.WaitForExit(100)) {token.ThrowIfCancellationRequested();if(timer.ElapsedMilliseconds>=18000)return new Session {Warnings=new List<string>{kind+" 응답 시간 초과: 열린 대화상자를 닫고 다시 시도하세요."}};}
+      } finally {if(!p.HasExited){p.Kill();p.WaitForExit(1000);}}
       if(p.ExitCode != 0) throw new IOException("문서 조회 도우미 실패");
      }
      return Data.Read<Session>(output);
-    } catch(Exception e) { return new Session { Warnings = new List<string>{kind + ": " + e.Message} }; }
+   } catch(OperationCanceledException) {throw;}
+   catch(Exception e) { return new Session { Warnings = new List<string>{kind + ": " + e.Message} }; }
     finally { try { if(File.Exists(output)) File.Delete(output); } catch {} }
    })).ToArray();
    var results = await Task.WhenAll(jobs);
@@ -70,9 +90,9 @@ namespace OpenMemory {
    Data.Write(path,snapshot); return path;
   }
   public static string[] History() { return Data.SessionFiles(Data.SessionRoot).OrderByDescending(p=>p,StringComparer.Ordinal).ToArray(); }
-  public static async Task<Session> LayoutSnapshot(CancellationToken token) {
+  public static async Task<Session> LayoutSnapshot(CancellationToken token,bool folders=true) {
    var path=Path.Combine(Data.Root,"scan",Guid.NewGuid().ToString("N")+".xml");
-   using(var p=Process.Start(new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath,"--collect Layout "+Desktop.Quote(path)){UseShellExecute=false,CreateNoWindow=true})) {
+   using(var p=Process.Start(new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath,"--collect "+(folders?"Layout":"Desktop")+" "+Desktop.Quote(path)){UseShellExecute=false,CreateNoWindow=true})) {
     try {var wait=Stopwatch.StartNew();while(!p.HasExited && wait.ElapsedMilliseconds<6000){token.ThrowIfCancellationRequested();await Task.Delay(100,token);}if(!p.HasExited)return new Session();return p.ExitCode==0?Data.Read<Session>(path):new Session();}
     finally{try{if(!p.HasExited){p.Kill();p.WaitForExit(1000);}if(File.Exists(path))File.Delete(path);}catch{}}
    }

@@ -57,17 +57,19 @@ namespace OpenMemory {
     Engine.SaveEdited(new Session {Files=new List<Entry>{appEntry,folderEntry}});
     f=new MainForm(false);f.Show();SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());Application.DoEvents();
     var list=Field<ListView>(f,"files");Check(list.Items.Count==2,"Saved mixed session loaded into actual UI");
-    Check(!list.CheckBoxes && list.Columns[0].Text=="실행순번" && list.Items[0].Text=="1" && list.Items[1].Text=="2","Checkboxes replaced with visible sequential execution numbers");
+    PumpUntil(()=>list.Items.Cast<ListViewItem>().All(item=>list.SmallImageList.Images.ContainsKey(item.ImageKey)),10000);
+    Check(!list.CheckBoxes && list.Columns[0].Text=="" && list.Items.Cast<ListViewItem>().All(item=>item.Text=="" && list.SmallImageList.Images.ContainsKey(item.ImageKey)),"File and application icons replace execution numbers");
+    Check(Field<NumericUpDown>(f,"delay").Value==0 && Field<NumericUpDown>(f,"parallelApps").Value==3,"Fast defaults remove fixed delay and allow three concurrent applications");
     list.Items[0].Selected=true;list.Focus();Field<Button>(f,"remove").PerformClick();Application.DoEvents();
     Check(list.Items.Count==1,"Exclude button really removes the selected UI row");
     var latestPath=Engine.History()[0];
-    var saved=Data.Read<Session>(latestPath);Check(saved.Files.Count==1 && saved.ExcludedKeys.Count==0 && list.Items[0].Text=="1","Exclude persists row removal and renumbers remaining rows without a blacklist");
+    var saved=Data.Read<Session>(latestPath);Check(saved.Files.Count==1 && saved.ExcludedKeys.Count==0 && list.Items[0].Text=="","Exclude persists row removal and keeps icon rows without a blacklist");
     foreach(ListViewItem item in list.Items)item.Selected=true;Field<Button>(f,"remove").PerformClick();Application.DoEvents();
     Check(list.Items.Count==0 && Data.Read<Session>(Engine.History()[0]).Files.Count==0,"All rows can be excluded and empty record is persisted");
     Field<Button>(f,"save").PerformClick();PumpUntil(()=>!Field<bool>(f,"busy"),30000);
     var recaptured=Data.Read<Session>(Engine.History()[0]);Check(recaptured.ExcludedKeys.Count==0 && recaptured.Files.Any(e=>Data.Key(e)==Data.Key(appEntry)) && recaptured.Files.Any(e=>e.Path==folder),"Current work save recaptures open app and folder after excluding every row");
     Check(recaptured.Windows.Any(w=>w.AppKey==Data.Key(appEntry)) && recaptured.Windows.Any(w=>w.AppKey==Data.Key(folderEntry)),"Save button persists both app and Explorer placements");
-    Check(list.Items.Cast<ListViewItem>().Select((item,index)=>item.Text==(index+1).ToString()).All(ok=>ok),"Recaptured list execution numbers are contiguous");
+    Check(list.Items.Cast<ListViewItem>().All(item=>item.Text=="" && !String.IsNullOrEmpty(item.ImageKey)),"Recaptured rows retain icon identities without execution numbers");
     using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.Size));bmp.Save(Path.Combine(root,"numbered-list.png"));}
     var icon=Field<NotifyIcon>(f,"tray");Check(icon.Visible,"Notification-area icon registered");
     var menu=icon.ContextMenuStrip;Check(menu.Items[0].Text=="현재 작업 저장" && menu.Items[1].Text=="저장된 작업 초기화" && menu.Items[2].Text=="저장된 파일 열기","Requested tray actions in correct order");

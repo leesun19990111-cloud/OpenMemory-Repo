@@ -2,12 +2,14 @@ import AppKit
 import Carbon
 import ServiceManagement
 import OpenMemoryCore
+import UniformTypeIdentifiers
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate, NSMenuDelegate {
     private let store = SessionStore()
     private var session = Session()
     private var window: NSWindow!
     private let table = NSTableView()
+    private var icons: [String: NSImage] = [:]
     private let details = NSTextView()
     private let status = NSTextField(labelWithString: "준비됨 · 이 Mac에 작업 기록 저장")
     private var item: NSStatusItem!
@@ -92,7 +94,7 @@ import OpenMemoryCore
         scroll.layer?.borderColor = NSColor.separatorColor.cgColor
         table.usesAlternatingRowBackgroundColors = true; table.allowsMultipleSelection = true; table.rowHeight = 30
         table.delegate = self; table.dataSource = self
-        for (id, name, width) in [("order", "순서", 45.0), ("title", "대상", 250.0), ("kind", "종류", 75.0), ("app", "앱", 150.0), ("note", "복원 범위", 420.0)] {
+        for (id, name, width) in [("icon", "", 36.0), ("title", "대상", 250.0), ("kind", "종류", 75.0), ("app", "앱", 150.0), ("note", "복원 범위", 420.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id)); column.title = name; column.width = width; table.addTableColumn(column)
         }
         scroll.documentView = table; stack.addArrangedSubview(scroll)
@@ -167,7 +169,7 @@ import OpenMemoryCore
         setBusy(true); details.string = ""; status.stringValue = "작업 열기 및 창 배치 복원 중…"
         let snapshot = session
         task = Task {
-            do { try await Restore.run(snapshot, log: append); status.stringValue = "복원 처리 종료 · 아래 결과를 확인하세요." }
+            do { try await Restore.run(snapshot, log: { [weak self] message in self?.append(message) }); status.stringValue = "복원 처리 종료 · 아래 결과를 확인하세요." }
             catch is CancellationError { status.stringValue = "복원을 중지했습니다. 이미 전달한 열기 요청은 계속될 수 있습니다." }
             catch { showError(error) }
             setBusy(false)
@@ -192,25 +194,29 @@ import OpenMemoryCore
     func numberOfRows(in tableView: NSTableView) -> Int { session.entries.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard row < session.entries.count else { return nil }; let entry = session.entries[row]
+        if tableColumn?.identifier.rawValue == "icon" {
+            let image = NSImageView(); image.image = icon(for: entry)
+            image.imageScaling = .scaleProportionallyUpOrDown; image.setAccessibilityLabel(entry.appName)
+            return image
+        }
         let value: String
         switch tableColumn?.identifier.rawValue {
-        case "order": value = String(row + 1)
         case "title": value = entry.title
         case "kind": value = [.app: "프로그램", .file: "문서", .folder: "폴더", .web: "웹 주소"][entry.kind] ?? ""
         case "app": value = entry.appName
         default: value = entry.note
         }
         let field = NSTextField(labelWithString: value); field.lineBreakMode = .byTruncatingTail; field.toolTip = value
-        if tableColumn?.identifier.rawValue == "title" {
-            let row = NSStackView(); row.orientation = .horizontal; row.spacing = 8
-            let image = NSImageView()
-            let symbol = entry.kind == .folder ? "folder.fill" : entry.kind == .web ? "globe" : entry.kind == .file ? "doc.text" : "macwindow"
-            image.image = NSImage(systemSymbolName: symbol, accessibilityDescription: entry.appName)
-            image.contentTintColor = entry.kind == .folder ? .systemBlue : .secondaryLabelColor
-            image.imageScaling = .scaleProportionallyUpOrDown; image.widthAnchor.constraint(equalToConstant: 20).isActive = true; image.heightAnchor.constraint(equalToConstant: 20).isActive = true
-            row.addArrangedSubview(image); row.addArrangedSubview(field); return row
-        }
         return field
+    }
+    private func icon(for entry: Entry) -> NSImage {
+        let type: UTType = entry.kind == .folder ? .folder : entry.kind == .web ? .url : UTType(filenameExtension: URL(string: entry.url)?.pathExtension ?? "") ?? .data
+        let key = entry.kind == .app ? entry.bundleID : type.identifier
+        if let image = icons[key] { return image }
+        let image: NSImage
+        if entry.kind == .app, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: entry.bundleID) { image = NSWorkspace.shared.icon(forFile: url.path) }
+        else { image = NSWorkspace.shared.icon(for: type) }
+        image.size = NSSize(width: 22, height: 22); icons[key] = image; return image
     }
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !busy, table.selectedRow >= 0, table.selectedRow < session.entries.count else { return }

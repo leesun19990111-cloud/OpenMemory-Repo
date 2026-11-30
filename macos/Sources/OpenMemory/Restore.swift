@@ -36,27 +36,44 @@ import OpenMemoryCore
         }
         return "열기 요청 전달 · 앱의 문서 열림 확인은 별도"
     }
-    static func run(_ session: Session, log: (String) -> Void) async throws {
+    private final class OpeningState { var finished = false }
+    static func run(_ session: Session, log: @MainActor @Sendable @escaping (String) -> Void) async throws {
         guard Validation.session(session) else { throw ModelError.invalidRecord }
-        let active = await Desktop.capture()
+        let active = await Desktop.capture(bundleIDs: Set(session.entries.map(\.bundleID)))
+        try Task.checkCancellation()
         let alreadyOpen = Set(active.entries.map(\.id))
-        for entry in session.entries {
-            try Task.checkCancellation()
-            if alreadyOpen.contains(entry.id) { log("\(entry.title) — 이미 열려 있음") }
-            else {
-                do { log("\(entry.title) — \(try await open(entry))") }
-                catch { log("\(entry.title) — \(error.localizedDescription)") }
-                try await Task.sleep(nanoseconds: 400_000_000)
+        let state = OpeningState()
+        let opening = Task { @MainActor in
+            defer { state.finished = true }
+            try await RestorePlan.run(session.entries) { entry in
+                try await openOne(entry, alreadyOpen: alreadyOpen, log: log)
             }
         }
+        try await withTaskCancellationHandler {
+            do {
+                try await placeWhileOpening(session, state: state, log: log)
+                try await opening.value
+            } catch { opening.cancel(); _ = try? await opening.value; throw error }
+        } onCancel: { opening.cancel() }
+    }
+    private static func openOne(_ entry: Entry, alreadyOpen: Set<String>, log: @MainActor @Sendable (String) -> Void) async throws {
+        try Task.checkCancellation()
+        if alreadyOpen.contains(entry.id) { log("\(entry.title) — 이미 열려 있음"); return }
+        do { log("\(entry.title) — \(try await open(entry))") }
+        catch is CancellationError { throw CancellationError() }
+        catch { log("\(entry.title) — \(error.localizedDescription)") }
+    }
+    private static func placeWhileOpening(_ session: Session, state: OpeningState, log: (String) -> Void) async throws {
         guard !session.windows.isEmpty else { log("창 배치 기록이 없습니다. 현재 작업을 새로 저장하세요."); return }
         guard Accessibility.trusted() else { log("손쉬운 사용 권한이 없어 창 위치를 적용하지 못했습니다."); return }
         var pending = session.windows, used = Set<String>(), observed: [String: String] = [:]
         var verified = 0
-        let deadline = Date().addingTimeInterval(45)
-        while !pending.isEmpty && Date() < deadline {
+        var deadline: Date?
+        while !pending.isEmpty {
             try Task.checkCancellation()
-            let available = await Desktop.liveWindows().filter { !used.contains($0.token) }
+            if state.finished && deadline == nil { deadline = Date().addingTimeInterval(45) }
+            if let deadline, Date() >= deadline { break }
+            let available = await Desktop.liveWindows(bundleIDs: Set(pending.map(\.bundleID))).filter { !used.contains($0.token) }
             for window in pending {
                 guard let index = Matcher.index(saved: window, candidates: available.map(\.record), savedGroup: session.windows) else { continue }
                 let live = available[index]
@@ -67,7 +84,7 @@ import OpenMemoryCore
                 log("\(window.title) — " + (result ? "창 위치·크기·상태 확인" : "앱이 창 배치 적용을 거부했거나 확인되지 않음"))
                 pending.removeAll { $0.id == window.id }; used.insert(live.token)
             }
-            if !pending.isEmpty { try await Task.sleep(nanoseconds: 1_000_000_000) }
+            if !pending.isEmpty { try await Task.sleep(nanoseconds: 350_000_000) }
         }
         for window in pending { log("\(window.title) — 창을 찾지 못했거나 구분 불가") }
         log("창 배치 복원 확인 \(verified)/\(session.windows.count)개")

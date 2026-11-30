@@ -88,6 +88,9 @@ namespace OpenMemory {
     Check(!Data.ValidVector(new ViewPoint(Double.PositiveInfinity,0,1)) && !Data.ValidPoint(null),"Invalid Revit camera points rejected");
     var requestPath=Path.Combine(root,"view-request.xml");Data.Write(requestPath,new OpenRequest {Path=viewEntry.Path,RevitViews=viewEntry.RevitViews});Check(Data.Read<OpenRequest>(requestPath).RevitViews[0].Active,"View state reaches bridge through request protocol");
     var viewSession=new Session {Files=new List<Entry>{viewEntry,cadEntry}};Data.Exclude(viewSession,new[]{viewEntry});Check(viewSession.Files.Count==1 && viewSession.Files[0].CadView!=null,"Excluding a document removes its views with no orphaned restore target");
+    RestoreQueueTests.Run(Check).GetAwaiter().GetResult();
+    using(var folderIcon=FileIcons.Read(new Entry {Kind="Folder",Path=@"\\offline\share"}).GetAwaiter().GetResult())
+    using(var placeholder=FileIcons.Placeholder())Check(Enumerable.Range(0,36).Any(x=>Enumerable.Range(0,36).Any(y=>folderIcon.GetPixel(x,y)!=placeholder.GetPixel(x,y))),"Native folder icon is loaded rather than the generic fallback");
     File.WriteAllLines(Path.Combine(root,"results.txt"),checks);return 0;
    } catch(Exception e) {checks.Add(e.ToString());File.WriteAllLines(Path.Combine(root,"results.txt"),checks);return 1;}
   }
