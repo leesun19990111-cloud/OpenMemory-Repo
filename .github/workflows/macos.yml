@@ -37,4 +37,4 @@ jobs:
       - name: Publish tested macOS preview
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "OpenMemory macOS 3.0 미리보기" --prerelease --notes-file macos/RELEASE_NOTES.md
+        run: gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "OpenMemory macOS ${GITHUB_REF_NAME#macos-v}" --prerelease --notes-file macos/RELEASE_NOTES.md

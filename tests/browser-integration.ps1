@@ -1,4 +1,4 @@
-param([string]$BrowserPath = 'C:\Program Files\Google\Chrome\Application\chrome.exe')
+﻿param([string]$BrowserPath = 'C:\Program Files\Google\Chrome\Application\chrome.exe')
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $projectRoot 'build-config.ps1')

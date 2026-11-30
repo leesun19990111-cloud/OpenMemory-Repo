@@ -1,4 +1,4 @@
-param([switch]$TestBuild)
+﻿param([switch]$TestBuild)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'build-config.ps1')

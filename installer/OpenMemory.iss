@@ -94,6 +94,8 @@ const RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 var Years: TArrayOfString;
     AdobeFiles: TArrayOfString;
 
+#include "RunningApps.iss"
+
 procedure InitLists();
 begin
   Years := ['2021','2023','2024','2026','2027'];

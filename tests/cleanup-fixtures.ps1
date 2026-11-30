@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $projectRoot 'build-config.ps1')
 $probe = Join-Path $projectRoot 'test-output\cleanup-capture.xml'

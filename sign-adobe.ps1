@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $taskRoot=$PSScriptRoot
 . (Join-Path $taskRoot 'build-config.ps1')
 $signer=Join-Path $taskRoot 'tools\ZXPSignCmd.exe'

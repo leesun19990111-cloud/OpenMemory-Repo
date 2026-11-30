@@ -1,4 +1,4 @@
-$ReleaseVersions = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'release.json') -Raw | ConvertFrom-Json
+﻿$ReleaseVersions = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'release.json') -Raw | ConvertFrom-Json
 if ($ReleaseVersions.windows -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid Windows release version' }
 $WindowsVersion = $ReleaseVersions.windows
 $PayloadRoot = Join-Path $PSScriptRoot ('dist\OpenMemory-v' + $WindowsVersion)

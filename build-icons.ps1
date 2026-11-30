@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
 $assetRoot=Join-Path $PSScriptRoot 'assets'
 $source=[Drawing.Image]::FromFile((Join-Path $assetRoot 'OpenMemory.png'))

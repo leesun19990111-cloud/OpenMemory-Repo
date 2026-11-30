@@ -1,4 +1,4 @@
-param([switch]$PackageOnly)
+﻿param([switch]$PackageOnly)
 $ErrorActionPreference='Stop'
 $taskRoot=$PSScriptRoot
 . (Join-Path $taskRoot 'build-config.ps1')

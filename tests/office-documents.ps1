@@ -1,4 +1,4 @@
-param([ValidateSet('PowerPoint','Word')][string]$Kind='PowerPoint')
+﻿param([ValidateSet('PowerPoint','Word')][string]$Kind='PowerPoint')
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'build-config.ps1')
