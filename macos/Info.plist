@@ -6,8 +6,6 @@
 <key>CFBundleDisplayName</key><string>OpenMemory</string>
 <key>CFBundleExecutable</key><string>OpenMemory</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.0.0</string>
-<key>CFBundleVersion</key><string>30001</string>
 <key>CFBundleIconFile</key><string>OpenMemory</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>

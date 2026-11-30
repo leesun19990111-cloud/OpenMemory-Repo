@@ -59,6 +59,8 @@ namespace OpenMemory {
     var list=Field<ListView>(f,"files");Check(list.Items.Count==2,"Saved mixed session loaded into actual UI");
     PumpUntil(()=>list.Items.Cast<ListViewItem>().All(item=>list.SmallImageList.Images.ContainsKey(item.ImageKey)),10000);
     Check(!list.CheckBoxes && list.Columns[0].Text=="" && list.Items.Cast<ListViewItem>().All(item=>item.Text=="" && list.SmallImageList.Images.ContainsKey(item.ImageKey)),"File and application icons replace execution numbers");
+    using(var folderIcon=(Bitmap)list.SmallImageList.Images["folder"])
+    using(var placeholder=FileIcons.Placeholder())Check(Enumerable.Range(0,36).Any(x=>Enumerable.Range(0,36).Any(y=>folderIcon.GetPixel(x,y)!=placeholder.GetPixel(x,y))),"Actual list displays a native folder icon rather than its placeholder");
     Check(Field<NumericUpDown>(f,"delay").Value==0 && Field<NumericUpDown>(f,"parallelApps").Value==3,"Fast defaults remove fixed delay and allow three concurrent applications");
     list.Items[0].Selected=true;list.Focus();Field<Button>(f,"remove").PerformClick();Application.DoEvents();
     Check(list.Items.Count==1,"Exclude button really removes the selected UI row");

@@ -9,17 +9,16 @@ using System.Xml.Linq;
 
 namespace OpenMemory {
  public static class Engine {
-  public static Task<Session> Scan() {return ScanCore(new[]{"Desktop","Folders","Excel","AutoCAD","한글","Word","PowerPoint","Photoshop","Illustrator","InDesign","Adobe"},CancellationToken.None);}
+  public static Task<Session> Scan() {return ScanCore(AppCatalog.CaptureKinds,CancellationToken.None);}
   public static string[] RestoreScanKinds(IEnumerable<Entry> entries,Func<string,bool> running) {
    var kinds=new HashSet<string>{"Desktop"};
    foreach(var e in entries) {
     var kind=Data.KindOf(e);if(kind=="Folder" || kind=="ShellFolder")kinds.Add("Folders");
     if(kind!="File")continue;
-    var app=Data.AppFor(e.Path);
-    var process=app=="Word"?"WINWORD":app=="PowerPoint"?"POWERPNT":app=="AutoCAD"?"acad":app=="한글"?"Hwp":app=="After Effects"?"AfterFX":app=="Premiere Pro"?"Adobe Premiere Pro":app;
-    if(!running(process))continue;
-    if(new[]{"Excel","Word","PowerPoint","AutoCAD","한글","Photoshop","Illustrator","InDesign"}.Contains(app))kinds.Add(app);
-    if(new[]{"Photoshop","Illustrator","InDesign","After Effects","Premiere Pro"}.Contains(app))kinds.Add("Adobe");
+    var app=AppCatalog.ForPath(e.Path);
+    if(app==null || !running(app.Process))continue;
+    if(app.ComCollector)kinds.Add(app.Name);
+    if(app.Adobe)kinds.Add("Adobe");
    }
    return kinds.ToArray();
   }
@@ -29,7 +28,7 @@ namespace OpenMemory {
    var jobs = kinds.Select(kind => Task.Run(() => {
     string output = Path.Combine(Data.Root,"scan", Guid.NewGuid().ToString("N") + ".xml");
     try {
-     var start = new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath, "--collect " + kind + " \"" + output + "\"") { UseShellExecute = false, CreateNoWindow = true };
+     token.ThrowIfCancellationRequested();var start = new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath, "--collect " + kind + " \"" + output + "\"") { UseShellExecute = false, CreateNoWindow = true };
      using(var p = Process.Start(start)) {
       try {
        var timer=Stopwatch.StartNew();
@@ -43,23 +42,23 @@ namespace OpenMemory {
     finally { try { if(File.Exists(output)) File.Delete(output); } catch {} }
    })).ToArray();
    var results = await Task.WhenAll(jobs);
+   token.ThrowIfCancellationRequested();
    var session = new Session();
    foreach(var s in results) { session.Files.AddRange(s.Files); session.Warnings.AddRange(s.Warnings); session.Windows.AddRange(s.Windows); }
    var states = Data.Bridges();
-   foreach(var s in Data.Bridges(true).Where(s=>Adobe.Fresh(s.Updated))) {session.Files.AddRange(s.Files);session.Warnings.AddRange(s.Warnings);}
+   foreach(var s in Data.Bridges(true).Where(s=>Data.Fresh(s.Updated))) {session.Files.AddRange(s.Files);session.Warnings.AddRange(s.Warnings);}
    foreach(var s in states) {
-    DateTimeOffset time;
-    if(!DateTimeOffset.TryParse(s.Updated, out time) || (DateTimeOffset.UtcNow-time).TotalSeconds > 15) { session.Warnings.Add("Revit " + s.Version + " 응답이 오래되었습니다. 대화상자를 닫고 다시 저장하세요."); continue; }
+    if(!Data.Fresh(s.Updated)) { session.Warnings.Add("Revit " + s.Version + " 응답이 오래되었습니다. 대화상자를 닫고 다시 저장하세요."); continue; }
     if(s.ViewProtocol<1)session.Warnings.Add("Revit "+s.Version+" 연결은 이전 버전입니다. 뷰를 저장하려면 2.5 설치 후 Revit을 다시 시작하세요.");
     session.Files.AddRange(s.Files); session.Warnings.AddRange(s.Warnings);
    }
    foreach(var p in Process.GetProcessesByName("Revit")) {
-    if(!states.Any(s=>s.Pid == p.Id && Adobe.Fresh(s.Updated))) session.Warnings.Add("Revit 문서 연결 없음 · 확인 가능한 창 제목을 기록하고 프로그램만 실행합니다. [문서 연결 설정] 후 Revit을 다음에 재시작하면 모델을 자동 감지합니다. " + p.MainWindowTitle);
+    if(!states.Any(s=>s.Pid == p.Id && Data.Fresh(s.Updated))) session.Warnings.Add("Revit 문서 연결 없음 · 확인 가능한 창 제목을 기록하고 프로그램만 실행합니다. [문서 연결 설정] 후 Revit을 다음에 재시작하면 모델을 자동 감지합니다. " + p.MainWindowTitle);
     p.Dispose();
    }
    session.Files = Data.Unique(session.Files.OrderBy(e=>Data.HasViews(e) || e.Source=="AutoCAD 뷰 연결"?0:e.Source=="Adobe 문서 연결"?1:2).ThenBy(e=>Data.KindOf(e)=="File"?0:1));
    foreach(var e in session.Files.Where(e=>Data.KindOf(e)=="File" && String.IsNullOrEmpty(e.Executable))) {
-    var expected=e.App=="PowerPoint"?"POWERPNT":e.App=="Word"?"WINWORD":e.App=="AutoCAD"?"acad":e.App=="한글"?"Hwp":e.App;
+    var definition=AppCatalog.ForName(e.App);var expected=definition==null?e.App:definition.Process;
     var app=session.Files.FirstOrDefault(a=>(Data.KindOf(a)=="Application" || Data.KindOf(a)=="PackagedApp") && Path.GetFileNameWithoutExtension(a.Executable).Equals(expected,StringComparison.OrdinalIgnoreCase));
     if(app!=null)e.Executable=app.Executable;
    }
@@ -98,7 +97,7 @@ namespace OpenMemory {
    }
   }
   public static string SaveEdited(Session session,string folder=null) {
-   session.Created=DateTimeOffset.Now.ToString("o");session.Schema=3;
+   session.Created=DateTimeOffset.Now.ToString("o");session.Schema=Data.CurrentSchema;
    var path=Path.Combine(folder??Data.SessionRoot,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N").Substring(0,6)+".xml");
    Data.Write(path,session);return path;
   }
@@ -147,20 +146,9 @@ namespace OpenMemory {
    }
    token.ThrowIfCancellationRequested();
    if(Data.HasViews(e) && host.ViewProtocol<1)return "Revit 뷰 연결 업데이트 필요: 새 설치 후 Revit을 다시 시작하세요. 뷰 복원 미완료";
-   var id = "open-" + host.Pid + "-" + Guid.NewGuid().ToString("N");
-   var request = Path.Combine(Data.BridgeRoot,id + ".xml");
-   var response = Path.Combine(Data.BridgeRoot,id + ".result.xml");
-   Data.Write(request,new OpenRequest { Pid = host.Pid, Started = host.Started, Path = e.Path, RevitViews=e.RevitViews, Expires = DateTimeOffset.UtcNow.AddMinutes(3).ToString("o") });
-   try {
-    for(int i=0;i<180;i++) {
-     if(File.Exists(response)) { var r = Data.Read<OpenResult>(response); return r.Success ? "Revit 열림 확인"+(String.IsNullOrEmpty(r.Message)?"":" · "+r.Message) : "Revit: " + r.Message; }
-     await Task.Delay(1000,token);
-    }
-    return "열림 확인 시간 초과: Revit 대화상자 확인 (이미 처리 중일 수 있음)";
-   } finally {
-    // A request already being handled cannot be canceled safely; never kill Revit.
-    try { if(File.Exists(request)) File.Delete(request); if(File.Exists(response)) File.Delete(response); } catch {}
-   }
+   var result=await BridgeClient.Send(Data.BridgeRoot,host,new OpenRequest {Path=e.Path,RevitViews=e.RevitViews},token);
+   if(result==null)return "열림 확인 시간 초과: Revit 대화상자 확인 (이미 처리 중일 수 있음)";
+   return result.Success?"Revit 열림 확인"+(String.IsNullOrEmpty(result.Message)?"":" · "+result.Message):"Revit: "+result.Message;
   }
   public static string InstallRevit() {
    var package = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"RevitBridge");

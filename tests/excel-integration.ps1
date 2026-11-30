@@ -1,6 +1,7 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
-$exePath = Join-Path $projectRoot 'dist\OpenMemory-v2.4.0\OpenMemory.exe'
+. (Join-Path $projectRoot 'build-config.ps1')
+$exePath = Join-Path $PayloadRoot 'OpenMemory.exe'
 $fixtureRoot = Join-Path $projectRoot ('test-output\excel-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
 $excel = $null
@@ -101,7 +102,7 @@ try {
  foreach ($book in $restoredBooks) { try { $book.Close($false) } catch {}; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($book) }
  foreach ($app in $restoredApps) { try { if ($app.Workbooks.Count -eq 0) { $app.Quit() } } catch {}; try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($app) } catch {} }
  foreach ($book in $books) { try { $book.Close($false) } catch {}; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($book) }
- if ($null -ne $excel) { $excel.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($excel) }
+ if ($null -ne $excel) { if($excel.Workbooks.Count -eq 0){$excel.Quit()}; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($excel) }
  [GC]::Collect()
  [GC]::WaitForPendingFinalizers()
  $report | Set-Content -LiteralPath (Join-Path $fixtureRoot 'results.txt') -Encoding UTF8

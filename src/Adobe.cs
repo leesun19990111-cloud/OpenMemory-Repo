@@ -18,8 +18,7 @@ namespace OpenMemory {
   public static string ProcessName(string host) {
    switch(host){case "PHXS":case "PHSP":return "Photoshop";case "ILST":return "Illustrator";case "PPRO":return "Adobe Premiere Pro";case "AEFT":return "AfterFX";case "IDSN":return "InDesign";default:return "";}
   }
-  public static bool SupportedExecutable(string exe){return new[]{"Photoshop.exe","Illustrator.exe","Adobe Premiere Pro.exe","AfterFX.exe","InDesign.exe"}.Contains(Path.GetFileName(exe),StringComparer.OrdinalIgnoreCase);}
-  public static bool Fresh(string updated){DateTimeOffset t;return DateTimeOffset.TryParse(updated,out t) && (DateTimeOffset.UtcNow-t).TotalSeconds>=-5 && (DateTimeOffset.UtcNow-t).TotalSeconds<15;}
+  public static bool SupportedExecutable(string exe){var app=AppCatalog.ForExecutable(exe);return app!=null && app.Adobe;}
   static string HostExecutable(AdobeState state) {
    var expected=ProcessName(state.Host);if(expected.Length==0)return "";
    int pid=state.CepPid;
@@ -38,7 +37,7 @@ namespace OpenMemory {
    var result=new Session();var root=Path.Combine(Data.Root,"adobe");if(!Directory.Exists(root))return result;
    foreach(var file in Directory.GetFiles(root,"state-*.xml"))try {
     var state=Data.Read<AdobeState>(file);
-    if(!Fresh(state.Updated) || state.Files==null || state.Warnings==null)continue;
+    if(!Data.Fresh(state.Updated) || state.Files==null || state.Warnings==null)continue;
     var exe=HostExecutable(state);if(exe.Length==0)continue;
     foreach(var entry in state.Files) {
      if(entry==null || Data.Normalize(entry.Path).Length==0)continue;

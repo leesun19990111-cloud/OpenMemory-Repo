@@ -1,5 +1,14 @@
-﻿#define AppVersion "2.5.0"
-#define Payload "..\dist\OpenMemory-v2.5.0"
+#ifndef AppVersion
+#error Build using build-release.ps1
+#endif
+#ifndef Payload
+#error Payload path is required
+#endif
+#ifdef TestBuild
+#define ConnectionRoot "{app}\test-connections"
+#else
+#define ConnectionRoot "{userappdata}"
+#endif
 [Setup]
 #ifdef TestBuild
 AppId={{7DE58F46-61C7-4C63-BF95-33F5191C372D}
@@ -56,8 +65,8 @@ Name: "startup"; Description: "Windows 로그인 시 OpenMemory를 실행하고 
 Source: "{#Payload}\OpenMemory.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\CadBridge\OpenMemory.Cad.bundle\PackageContents.xml"; DestDir: "{app}\CadBridge\OpenMemory.Cad.bundle"; Flags: ignoreversion
 Source: "{#Payload}\CadBridge\OpenMemory.Cad.bundle\Contents\OpenMemory.Cad.dll"; DestDir: "{app}\CadBridge\OpenMemory.Cad.bundle\Contents"; Flags: ignoreversion
-Source: "{#Payload}\CadBridge\OpenMemory.Cad.bundle\PackageContents.xml"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\OpenMemory.Cad.bundle"; Components: cad; Flags: ignoreversion
-Source: "{#Payload}\CadBridge\OpenMemory.Cad.bundle\Contents\OpenMemory.Cad.dll"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\OpenMemory.Cad.bundle\Contents"; Components: cad; Flags: ignoreversion
+Source: "{#Payload}\CadBridge\OpenMemory.Cad.bundle\PackageContents.xml"; DestDir: "{#ConnectionRoot}\Autodesk\ApplicationPlugins\OpenMemory.Cad.bundle"; Components: cad; Flags: ignoreversion
+Source: "{#Payload}\CadBridge\OpenMemory.Cad.bundle\Contents\OpenMemory.Cad.dll"; DestDir: "{#ConnectionRoot}\Autodesk\ApplicationPlugins\OpenMemory.Cad.bundle\Contents"; Components: cad; Flags: ignoreversion
 Source: "{#Payload}\사용설명서.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\검증결과.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\RevitBridge\2021\OpenMemory.Revit.dll"; DestDir: "{app}\RevitBridge\2021"; Flags: ignoreversion
@@ -123,7 +132,7 @@ begin
   end else if RegQueryStringValue(HKCU, RunKey, 'OpenMemory', Existing) and (CompareText(Existing, StartupCommand())=0) then RegDeleteValue(HKCU, RunKey, 'OpenMemory');
   if WizardIsComponentSelected('revit') then
     for I := 0 to GetArrayLength(Years)-1 do begin
-      Target := ExpandConstant('{userappdata}\Autodesk\Revit\Addins\')+Years[I]+'\OpenMemory.addin';
+      Target := ExpandConstant('{#ConnectionRoot}\Autodesk\Revit\Addins\')+Years[I]+'\OpenMemory.addin';
       LibraryPath := ExpandConstant('{app}\RevitBridge\')+Years[I]+'\OpenMemory.Revit.dll';
       Backup := ExpandConstant('{app}\connection-backups\Revit\')+Years[I]+'.addin';
       if LoadStringFromFile(Target, Old) and (Pos(XmlEscape(ExpandConstant('{app}')), UTF8Decode(Old))=0) and not FileExists(Backup) then begin
@@ -135,7 +144,7 @@ begin
       if not SaveStringToFile(Target, UTF8Encode(Content), False) then RaiseException('Revit 문서 연결을 기록하지 못했습니다.');
     end;
   if WizardIsComponentSelected('adobe') then begin
-    AdobeRoot := ExpandConstant('{userappdata}\Adobe\CEP\extensions\local.openmemory.documents\');
+    AdobeRoot := ExpandConstant('{#ConnectionRoot}\Adobe\CEP\extensions\local.openmemory.documents\');
     for I := 0 to GetArrayLength(AdobeFiles)-1 do begin
       Source := ExpandConstant('{app}\AdobeBridge\')+AdobeFiles[I];
       Target := AdobeRoot+AdobeFiles[I];
@@ -158,7 +167,7 @@ begin
   if CurUninstallStep <> usUninstall then Exit;
   if RegQueryStringValue(HKCU, RunKey, 'OpenMemory', Value) and (CompareText(Value, StartupCommand())=0) then RegDeleteValue(HKCU, RunKey, 'OpenMemory');
   for I := 0 to GetArrayLength(Years)-1 do begin
-    Target := ExpandConstant('{userappdata}\Autodesk\Revit\Addins\')+Years[I]+'\OpenMemory.addin';
+    Target := ExpandConstant('{#ConnectionRoot}\Autodesk\Revit\Addins\')+Years[I]+'\OpenMemory.addin';
     Backup := ExpandConstant('{app}\connection-backups\Revit\')+Years[I]+'.addin';
     if LoadStringFromFile(Target, Existing) and (Pos(XmlEscape(ExpandConstant('{app}')), UTF8Decode(Existing))>0) then begin
       if FileExists(Backup) then begin
@@ -169,7 +178,7 @@ begin
   RemoveDir(ExpandConstant('{app}\connection-backups\Revit'));
   RemoveDir(ExpandConstant('{app}\connection-backups'));
   if not FileExists(ExpandConstant('{app}\installed-adobe.flag')) then Exit;
-  AdobeRoot := ExpandConstant('{userappdata}\Adobe\CEP\extensions\local.openmemory.documents\');
+  AdobeRoot := ExpandConstant('{#ConnectionRoot}\Adobe\CEP\extensions\local.openmemory.documents\');
   for I := 0 to GetArrayLength(AdobeFiles)-1 do begin
     Target := AdobeRoot+AdobeFiles[I];
     if LoadStringFromFile(Target, Existing) and LoadStringFromFile(ExpandConstant('{app}\AdobeBridge\')+AdobeFiles[I], Installed) and (Existing=Installed) then DeleteFile(Target);

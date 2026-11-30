@@ -1,11 +1,11 @@
 // Execute stages 0..6 separately in Revit 2026, with transaction="none".
 // Invoke stage 99 to clean up after a failure. Only the dedicated fixture is saved/closed.
 int stage=0;
-const string key="OpenMemory.ViewTest.2.5";
+const string key="OpenMemory.ViewTest";
 var s=AppDomain.CurrentDomain.GetData(key) as Dictionary<string,object>;
 if(stage==0) {
  if(s!=null)throw new Exception("Previous fixture needs cleanup");
- var root=@"C:\Users\User\Desktop\Sunny\자동화 작업\OpenMemory";
+ var root=@"__OPENMEMORY_REPOSITORY__";
  var folder=System.IO.Path.Combine(root,"test-output","revit-views-"+Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(folder);
  s=new Dictionary<string,object>();s["folder"]=folder;s["previous"]=uiapp.ActiveUIDocument;s["previousView"]=uiapp.ActiveUIDocument.ActiveView;s["checks"]=new List<string>();AppDomain.CurrentDomain.SetData(key,s);
  var test=app.NewProjectDocument(UnitSystem.Metric);s["fixture"]=test;
@@ -16,7 +16,7 @@ if(stage==0) {
  tr.Commit();}
  var file=System.IO.Path.Combine(folder,"ViewFixture.rvt");s["file"]=file;test.SaveAs(file,new SaveAsOptions());test.Close(false);
  s["before"]=System.IO.File.ReadAllBytes(file);var ui=uiapp.OpenAndActivateDocument(file);s["fixture"]=ui.Document;s["ui"]=ui;
- s["assembly"]=System.Reflection.Assembly.Load(System.IO.File.ReadAllBytes(System.IO.Path.Combine(root,@"dist\OpenMemory-v2.5.0\RevitBridge\2026\OpenMemory.Revit.dll")));
+ s["assembly"]=System.Reflection.Assembly.Load(System.IO.File.ReadAllBytes(@"__OPENMEMORY_REVIT_BRIDGE__"));
  ui.ActiveView=(View)ui.Document.GetElement((string)s["planId"]);return new {Stage=stage,Status="Fixture opened",Folder=folder};
 }
 if(s==null)throw new Exception("No fixture");

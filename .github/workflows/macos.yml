@@ -3,7 +3,7 @@ on:
   push:
     branches: ['**']
     tags: ['macos-v*']
-    paths: ['macos/**', 'assets/**', '.github/workflows/macos.yml']
+    paths: ['release.json', 'macos/**', 'assets/**', '.github/workflows/macos.yml']
   workflow_dispatch:
 permissions:
   contents: read

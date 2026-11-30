@@ -19,18 +19,12 @@ namespace OpenMemory {
   public static string AppKey(Entry entry) {
    var kind=Data.KindOf(entry);
    if(kind=="Folder" || kind=="ShellFolder")return "explorer";
-   var executable=Path.GetFileNameWithoutExtension(entry.Executable.Length>0?entry.Executable:(kind=="Application" || kind=="Browser"?entry.Path:""));
-   switch(executable.ToLowerInvariant()) {
-    case "revit":return "revit";case "acad":return "autocad";
-    case "excel":return "excel";case "winword":return "word";case "powerpnt":return "powerpoint";case "hwp":return "한글";
-    case "photoshop":return "photoshop";case "illustrator":return "illustrator";case "indesign":return "indesign";
-    case "afterfx":return "after effects";case "adobe premiere pro":return "premiere pro";
-   }
-   if(kind=="File") {
-    var app=Data.AppFor(entry.Path);if(app!="기본 앱")return app.ToLowerInvariant();
-    if(entry.Executable.Length==0)return "file:"+Path.GetExtension(entry.Path).ToLowerInvariant();
-   }
-   return "app:"+(entry.Executable.Length>0?entry.Executable:entry.Path).ToUpperInvariant();
+   var executable=String.IsNullOrEmpty(entry.Executable)?(kind=="Application" || kind=="Browser"?entry.Path:""):entry.Executable;
+   var app=AppCatalog.ForExecutable(executable);
+   if(app==null && kind=="File")app=AppCatalog.ForPath(entry.Path);
+   if(app!=null)return app.Name.ToLowerInvariant();
+   if(kind=="File" && String.IsNullOrEmpty(entry.Executable))return "file:"+Path.GetExtension(entry.Path??"").ToLowerInvariant();
+   return "app:"+(String.IsNullOrEmpty(entry.Executable)?entry.Path??"":entry.Executable).ToUpperInvariant();
   }
   public static async Task<int> Run(IEnumerable<Entry> entries,HashSet<string> open,int parallelApps,int spacingMs,
    Func<Entry,CancellationToken,Task<string>> restore,IProgress<RestoreProgress> progress,CancellationToken token) {

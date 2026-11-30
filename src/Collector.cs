@@ -54,7 +54,7 @@ namespace OpenMemory {
    finally { Release(docs); }
   }
   static void OfficeWindows(string kind, string processName, string className) {
-   var ids = new HashSet<int>(Process.GetProcessesByName(processName).Select(p => p.Id));
+   var ids = new HashSet<int>();foreach(var process in Process.GetProcessesByName(processName))using(process)ids.Add(process.Id);
    EnumWindows(delegate(IntPtr top, IntPtr unused) {
     uint pid; GetWindowThreadProcessId(top, out pid); if(!ids.Contains((int)pid)) return true;
     EnumChildWindows(top, delegate(IntPtr child, IntPtr ignored) {
@@ -110,12 +110,13 @@ namespace OpenMemory {
     }
    } catch(Exception e) { result.Warnings.Add(kind + ": " + e.GetBaseException().Message); }
    result.Files = Data.Unique(result.Files);
-   var proc = kind == "Excel" ? "EXCEL" : kind == "AutoCAD" ? "acad" : kind == "Word" ? "WINWORD" : kind=="PowerPoint" ? "POWERPNT" : kind=="한글" ? "Hwp" : kind;
+   var definition=AppCatalog.ForName(kind);var proc=definition==null?kind:definition.Process;int processCount=0;
    foreach(var p in Process.GetProcessesByName(proc)) {
+    processCount++;
     if(result.Files.Count == 0) result.Warnings.Add(kind + " 실행 중이나 저장 가능한 파일을 찾지 못했습니다. 권한·대화상자를 확인하거나 파일을 직접 추가하세요. " + p.MainWindowTitle);
     p.Dispose();
    }
-   if(kind == "AutoCAD" && Process.GetProcessesByName("acad").Length>1) result.Warnings.Add("AutoCAD를 여러 프로세스로 실행한 경우 일부 인스턴스가 감지되지 않을 수 있습니다. 목록을 확인하세요.");
+   if(kind == "AutoCAD" && processCount>1) result.Warnings.Add("AutoCAD를 여러 프로세스로 실행한 경우 일부 인스턴스가 감지되지 않을 수 있습니다. 목록을 확인하세요.");
    return result;
   }
  }

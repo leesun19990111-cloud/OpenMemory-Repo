@@ -1,0 +1,6 @@
+{
+  "windows": "2.6.0",
+  "macos": "3.0.0-preview.2",
+  "macosBundle": "3.0.0",
+  "macosBuild": "30002"
+}

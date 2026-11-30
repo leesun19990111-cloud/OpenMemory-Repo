@@ -1,6 +1,7 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'build-config.ps1')
 $oldExe = Join-Path $PSScriptRoot 'dist\OpenMemory\OpenMemory.exe'
-$newExe = Join-Path $PSScriptRoot 'dist\OpenMemory-v2.5.0\OpenMemory.exe'
+$newExe = Join-Path $PayloadRoot 'OpenMemory.exe'
 [void][Reflection.Assembly]::LoadFrom($newExe)
 $blocked = $false
 $alreadyRunning = $false

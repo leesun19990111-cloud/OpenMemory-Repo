@@ -65,7 +65,7 @@ namespace OpenMemory {
     Check(Directory.GetFiles(Path.Combine(root,"reset-test","reset-backups"),recordName,SearchOption.AllDirectories).Any(p=>Path.GetFileName(p)==recordName),"Reset keeps a recoverable backup");
     Check(Data.AppFor(@"C:\a.pptm")=="PowerPoint" && Data.Normalize(@"C:\a.ppsx").Length>0,"PowerPoint document formats routed correctly");
     Check(Data.AppFor(@"C:\a.aep")=="After Effects" && Data.AppFor(@"C:\a.prproj")=="Premiere Pro","Adobe project formats routed correctly");
-    Check(!Adobe.Fresh(DateTimeOffset.UtcNow.AddMinutes(-1).ToString("o")) && !Adobe.Fresh(DateTimeOffset.UtcNow.AddMinutes(1).ToString("o")),"Stale and future Adobe state rejected");
+    Check(!Data.Fresh(DateTimeOffset.UtcNow.AddMinutes(-1).ToString("o")) && !Data.Fresh(DateTimeOffset.UtcNow.AddMinutes(1).ToString("o")),"Stale and future Adobe state rejected");
     var appOnly=new Entry {Kind="Application",Path=@"C:\Apps\Revit.exe",Executable=@"C:\Apps\Revit.exe",WindowTitles=new List<string>{"Model A","Model B"}};
     var coverage=new Session {Files=new List<Entry>{appOnly}};Engine.DescribeCoverage(coverage);Check(appOnly.Note.Contains("문서 연결 없음"),"Unconnected application clearly described as program-only restore");
     coverage.Files.Add(new Entry {Path=@"C:\Model.rvt",Executable=appOnly.Executable});Engine.DescribeCoverage(coverage);Check(appOnly.Note.Contains("문서 1개 복원"),"Connected application reports actual captured document count");
@@ -89,6 +89,7 @@ namespace OpenMemory {
     var requestPath=Path.Combine(root,"view-request.xml");Data.Write(requestPath,new OpenRequest {Path=viewEntry.Path,RevitViews=viewEntry.RevitViews});Check(Data.Read<OpenRequest>(requestPath).RevitViews[0].Active,"View state reaches bridge through request protocol");
     var viewSession=new Session {Files=new List<Entry>{viewEntry,cadEntry}};Data.Exclude(viewSession,new[]{viewEntry});Check(viewSession.Files.Count==1 && viewSession.Files[0].CadView!=null,"Excluding a document removes its views with no orphaned restore target");
     RestoreQueueTests.Run(Check).GetAwaiter().GetResult();
+    RefactorTests.Run(root,Check).GetAwaiter().GetResult();
     using(var folderIcon=FileIcons.Read(new Entry {Kind="Folder",Path=@"\\offline\share"}).GetAwaiter().GetResult())
     using(var placeholder=FileIcons.Placeholder())Check(Enumerable.Range(0,36).Any(x=>Enumerable.Range(0,36).Any(y=>folderIcon.GetPixel(x,y)!=placeholder.GetPixel(x,y))),"Native folder icon is loaded rather than the generic fallback");
     File.WriteAllLines(Path.Combine(root,"results.txt"),checks);return 0;

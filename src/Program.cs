@@ -20,7 +20,7 @@ namespace OpenMemory {
     if(args.Length==3 && args[0]=="--integration"){Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);return IntegrationTests.Run(args[1],args[2]);}
     if(args.Length==3 && args[0]=="--layout-test")return LayoutTests.Run(args[1],args[2]);
     if(args.Length == 2 && args[0] == "--render") {
-     using(var f = new MainForm(true)) { f.Show(); f.WaitForIcons(); using(var bmp = new Bitmap(f.Width,f.Height)) { f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.Size)); bmp.Save(args[1]); } f.Close(); } return 0;
+     SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext()); using(var f = new MainForm(true)) { f.Show(); f.WaitForIcons(); using(var bmp = new Bitmap(f.Width,f.Height)) { f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.Size)); bmp.Save(args[1]); } f.Close(); } return 0;
     }
     using(var mutex = new Mutex(false,"Local\\OpenMemory.Desktop")) {
      if(!mutex.WaitOne(0,false)) { MessageBox.Show("OpenMemory가 이미 실행 중입니다. 작업 표시줄에서 확인하세요.","OpenMemory"); return 0; }
@@ -35,7 +35,7 @@ namespace OpenMemory {
   public override string ToString() { return System.IO.Path.GetFileNameWithoutExtension(Path); }
  }
  public class MainForm : Form {
-  readonly Color navy = Brand.Ink, blue = Brand.Blue;
+  readonly Color navy = Brand.Ink;
   ListView files; TextBox details; Label status, count; ComboBox history;
   Button save, restore, scan, add, remove, version, install, export, cancel, addFolder;
   NumericUpDown delay,parallelApps; Session current = new Session(); string currentPath; bool busy, preview;
@@ -43,7 +43,7 @@ namespace OpenMemory {
   CancellationTokenSource cancellation;
   NotifyIcon tray; ToolStripMenuItem traySave,trayOpen,trayReset,trayStartup,trayExit; bool quitting, autoPending;
   public MainForm(bool previewMode,bool startupMode=false,bool trayMode=false) {
-   preview = previewMode; Text="OpenMemory 2.5 · 작업 이어 열기"; Size=new Size(1200,900); MinimumSize=new Size(1120,820); StartPosition=FormStartPosition.CenterScreen;
+   preview = previewMode; Text="OpenMemory "+Application.ProductVersion+" · 작업 이어 열기"; Size=new Size(1200,900); MinimumSize=new Size(1120,820); StartPosition=FormStartPosition.CenterScreen;
    Font=new Font("맑은 고딕",10); BackColor=Brand.Surface; ForeColor=navy; AutoScaleMode=AutoScaleMode.Dpi;
    Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
    var layout = new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(34,24,34,18), ColumnCount=1, RowCount=8 };
@@ -77,7 +77,7 @@ namespace OpenMemory {
    files.DrawSubItem+=(s,e)=>{var selected=e.Item.Selected;using(var brush=new SolidBrush(selected?Color.FromArgb(218,232,255):e.ItemIndex%2==0?Color.White:Color.FromArgb(247,248,251)))e.Graphics.FillRectangle(brush,e.Bounds);if(e.ColumnIndex==0){var key=files.SmallImageList.Images.ContainsKey(e.Item.ImageKey)?e.Item.ImageKey:"default";using(var icon=files.SmallImageList.Images[key])e.Graphics.DrawImage(icon,e.Bounds.Left+3,e.Bounds.Top+(e.Bounds.Height-36)/2);return;}TextRenderer.DrawText(e.Graphics,e.SubItem.Text,Font,new Rectangle(e.Bounds.X+10,e.Bounds.Y,e.Bounds.Width-16,e.Bounds.Height),files.Enabled?Brand.Ink:Brand.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);};
    files.Columns.Add("",44);files.Columns.Add("대상 이름",250);files.Columns.Add("종류",100); files.Columns.Add("프로그램",140); files.Columns.Add("복원 범위 / 확인 사항",470);
    files.Resize+=(s,e)=>{files.Columns[4].Width=Math.Max(260,files.ClientSize.Width-538);};
-   files.SelectedIndexChanged+=(s,e)=> { if(files.SelectedItems.Count > 0) { var entry=(Entry)files.SelectedItems[0].Tag; details.Text=entry.Path + Environment.NewLine + "감지: " + entry.Source + Environment.NewLine + "프로그램: " + (String.IsNullOrEmpty(entry.Executable) ? "Windows 기본 연결 앱" : entry.Executable) + Environment.NewLine + entry.Note + (entry.WindowTitles.Count>0 ? Environment.NewLine + "기록한 창·문서 제목:" + Environment.NewLine + String.Join(Environment.NewLine,entry.WindowTitles.ToArray()) : ""); } };
+   files.SelectedIndexChanged+=(s,e)=> { if(files.SelectedItems.Count > 0) { var entry=(Entry)files.SelectedItems[0].Tag; details.Text=entry.Path + Environment.NewLine + "감지: " + entry.Source + Environment.NewLine + "프로그램: " + (String.IsNullOrEmpty(entry.Executable) ? "Windows 기본 연결 앱" : entry.Executable) + Environment.NewLine + entry.Note + (entry.WindowTitles!=null && entry.WindowTitles.Count>0 ? Environment.NewLine + "기록한 창·문서 제목:" + Environment.NewLine + String.Join(Environment.NewLine,entry.WindowTitles.ToArray()) : ""); } };
    var listCard=new RoundedPanel {Dock=DockStyle.Fill,DrawBorder=true,Padding=new Padding(2)};listCard.Controls.Add(files);layout.Controls.Add(listCard,0,4);
    var options = new FlowLayoutPanel {Dock=DockStyle.Fill,WrapContents=false};
    options.Controls.Add(new Label {Text="같은 앱 열기 간격",AutoSize=true,Margin=new Padding(0,12,10,0)});
@@ -141,10 +141,10 @@ namespace OpenMemory {
     using(var icon=await FileIcons.Read(entry)) {if(!IsDisposed && !Disposing){files.SmallImageList.Images.Add(key,icon);files.Invalidate();}}
    }catch{}finally{iconPending.Remove(key);}
   }
-  internal void WaitForIcons() {var watch=Stopwatch.StartNew();while(iconPending.Count>0 && watch.ElapsedMilliseconds<3000){Application.DoEvents();Thread.Sleep(10);}Application.DoEvents();}
+  internal void WaitForIcons() {foreach(var entry in current.Files)QueueIcon(entry);var watch=Stopwatch.StartNew();while(iconPending.Count>0 && watch.ElapsedMilliseconds<10000){Application.DoEvents();Thread.Sleep(10);}Application.DoEvents();}
   void RefreshHistory(string select) { history.Items.Clear(); foreach(var p in Engine.History()) history.Items.Add(new HistoryItem {Path=p}); if(select!=null) for(int i=0;i<history.Items.Count;i++) if(((HistoryItem)history.Items[i]).Path==select) {history.SelectedIndex=i;break;} }
   void LoadSession(string path) {
-   try { var s=Data.Read<Session>(path); if((s.Schema!=1 && s.Schema!=2 && s.Schema!=3) || s.Files==null || s.Warnings==null) throw new IOException("지원하지 않는 목록 형식입니다."); if(s.Files.Any(e=>e==null || Data.EntryPath(e).Length==0)) throw new IOException("목록에 지원하지 않는 경로가 포함되어 있습니다."); s.ExcludedKeys=new List<string>();s.Files=Data.Unique(s.Files.Where(e=>e.Selected)); current=s; currentPath=path; ShowFiles(); details.Text="저장 시각: " + s.Created + Environment.NewLine + String.Join(Environment.NewLine,s.Warnings.ToArray()); status.Text="목록의 작업을 실행순번대로 엽니다. 제외할 행은 클릭해서 선택하세요."; }
+   try { var s=Data.Read<Session>(path); if((s.Schema!=1 && s.Schema!=2 && s.Schema!=3) || s.Files==null || s.Warnings==null) throw new IOException("지원하지 않는 목록 형식입니다."); if(s.Files.Any(e=>e==null || Data.EntryPath(e).Length==0)) throw new IOException("목록에 지원하지 않는 경로가 포함되어 있습니다."); s.ExcludedKeys=new List<string>();s.Files=Data.Unique(s.Files.Where(e=>e.Selected)); current=s; currentPath=path; ShowFiles(); details.Text="저장 시각: " + s.Created + Environment.NewLine + String.Join(Environment.NewLine,s.Warnings.ToArray()); status.Text="앱별로 동시에 열고 나타나는 창부터 배치합니다. 제외할 행은 클릭해서 선택하세요."; }
    catch(Exception e) { Error(e); }
   }
   async Task CaptureSession(bool saveNow) {
@@ -189,7 +189,7 @@ namespace OpenMemory {
    try {
     status.Text="이미 열린 파일을 확인 중…";
     var active=await Engine.ScanForRestore(selected,cancellation.Token); var open=new HashSet<string>(active.Files.Select(Data.Key),StringComparer.OrdinalIgnoreCase);
-    var progress=new Progress<RestoreProgress>(p=>{if(IsDisposed)return;details.AppendText(Data.Label(p.Entry)+" — "+p.Message+Environment.NewLine);status.Text="복원 "+p.Completed+"/"+p.Total+" · 창이 나타나는 대로 배치 중";});
+    var progress=new Progress<RestoreProgress>(p=>{if(IsDisposed)return;processed=Math.Max(processed,p.Completed);details.AppendText(Data.Label(p.Entry)+" — "+p.Message+Environment.NewLine);status.Text="복원 "+processed+"/"+p.Total+" · 창이 나타나는 대로 배치 중";});
     var placementProgress=new Progress<string>(message=>{if(!IsDisposed)details.AppendText(message+Environment.NewLine);});
     var opening=RestoreQueue.Run(selected,open,(int)parallelApps.Value,(int)delay.Value*1000,Engine.Restore,progress,cancellation.Token);
     var placement=OpenMemory.Layout.RestoreWhileOpening(current,opening,cancellation.Token,placementProgress);

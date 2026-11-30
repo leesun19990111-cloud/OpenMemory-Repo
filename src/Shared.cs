@@ -41,7 +41,7 @@ namespace OpenMemory {
   public ViewPoint Center, Target, Direction;
  }
  public class Session {
-  public int Schema = 3;
+  public int Schema = Data.CurrentSchema;
   public string Created = DateTimeOffset.Now.ToString("o");
   public List<Entry> Files = new List<Entry>();
   public List<string> Warnings = new List<string>();
@@ -78,6 +78,7 @@ namespace OpenMemory {
   public string Message = "";
  }
  public static class Data {
+  public const int CurrentSchema=3;
   internal static string TestRoot=null;
   public static string Root { get { return TestRoot ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenMemory"); } }
   public static string BridgeRoot { get { return System.IO.Path.Combine(Root, "bridge"); } }
@@ -116,7 +117,7 @@ namespace OpenMemory {
    }
   }
   public static string Key(Entry e) { return KindOf(e)+"|"+EntryPath(e)+"|"+(KindOf(e)=="Browser" ? e.Profile+"|"+e.DataDirectory : ""); }
-  public static string Label(Entry e) { return !String.IsNullOrWhiteSpace(e.Title) ? e.Title : (System.IO.Path.GetFileName(e.Path).Length>0 ? System.IO.Path.GetFileName(e.Path) : e.Path); }
+  public static string Label(Entry e) { var path=e.Path??"";return !String.IsNullOrWhiteSpace(e.Title)?e.Title:(System.IO.Path.GetFileName(path).Length>0?System.IO.Path.GetFileName(path):path); }
   public static string KindLabel(Entry e) { switch(KindOf(e)) {case "File":return "문서";case "Folder":case "ShellFolder":return "폴더";case "Browser":return "브라우저";default:return "프로그램";} }
   public static void Exclude(Session session,IEnumerable<Entry> entries) {
    var keys=new HashSet<string>(entries.Select(Key),StringComparer.OrdinalIgnoreCase);
@@ -127,19 +128,7 @@ namespace OpenMemory {
   }
   public static bool IsRevit(string path) { var ext = System.IO.Path.GetExtension(path); return new[]{".rvt", ".rfa", ".rte"}.Contains(ext, StringComparer.OrdinalIgnoreCase); }
   public static string AppFor(string path) {
-   var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
-   if (IsRevit(path)) return "Revit";
-   if (new[]{".dwg",".dxf",".dwt"}.Contains(ext)) return "AutoCAD";
-   if (new[]{".xlsx",".xls",".xlsm",".xlsb",".csv",".ods"}.Contains(ext)) return "Excel";
-   if (new[]{".hwp",".hwpx"}.Contains(ext)) return "한글";
-   if (new[]{".psd",".psb"}.Contains(ext)) return "Photoshop";
-   if (new[]{".ai",".eps"}.Contains(ext)) return "Illustrator";
-   if (new[]{".indd",".indt",".idml"}.Contains(ext)) return "InDesign";
-   if (new[]{".ppt",".pptx",".pptm",".pps",".ppsx",".ppsm",".pot",".potx",".potm"}.Contains(ext)) return "PowerPoint";
-   if (new[]{".doc",".docx",".docm",".rtf"}.Contains(ext)) return "Word";
-   if (new[]{".aep",".aepx"}.Contains(ext)) return "After Effects";
-   if (ext==".prproj") return "Premiere Pro";
-   return "기본 앱";
+   var app=AppCatalog.ForPath(path);return app==null?"기본 앱":app.Name;
   }
   public static List<Entry> Unique(IEnumerable<Entry> entries) {
    var result = new List<Entry>(); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -155,9 +144,15 @@ namespace OpenMemory {
    var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
    try {
     using(var f = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { using(var writer=XmlWriter.Create(f,new XmlWriterSettings {Encoding=new System.Text.UTF8Encoding(false),Indent=true,CloseOutput=false})) new XmlSerializer(typeof(T)).Serialize(writer, value); f.Flush(true); }
-    if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+    // Antivirus/indexers can hold a newly written file briefly. Retry only known
+    // transient sharing/replacement errors, retaining atomic replacement throughout.
+    for(int attempt=0;;attempt++) {
+     try {if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);break;}
+     catch(IOException ex) {var code=ex.HResult & 0xffff;if(attempt>=4 || (code!=32 && code!=33 && code!=1175))throw;System.Threading.Thread.Sleep(50*(attempt+1));}
+    }
    } finally { if (File.Exists(tmp)) File.Delete(tmp); }
   }
+  public static bool Fresh(string updated) {DateTimeOffset t;if(!DateTimeOffset.TryParse(updated,out t))return false;var age=(DateTimeOffset.UtcNow-t).TotalSeconds;return age>=-5 && age<15;}
   public static bool IsLive(BridgeState s) {
    try { using(var p = Process.GetProcessById(s.Pid)) return p.ProcessName.Equals(s.Host=="AutoCAD"?"acad":"Revit", StringComparison.OrdinalIgnoreCase) && p.StartTime.ToUniversalTime().Ticks == s.Started; } catch { return false; }
   }

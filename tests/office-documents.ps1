@@ -1,7 +1,8 @@
-﻿param([ValidateSet('PowerPoint','Word')][string]$Kind='PowerPoint')
+param([ValidateSet('PowerPoint','Word')][string]$Kind='PowerPoint')
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-$exe=Join-Path $root 'dist\OpenMemory-v2.4.0\OpenMemory.exe'
+. (Join-Path $root 'build-config.ps1')
+$exe=Join-Path $PayloadRoot 'OpenMemory.exe'
 $folder=Join-Path $root ('test-output\'+$Kind+'-'+[Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($folder)|Out-Null
 $app=$null;$created=New-Object Collections.ArrayList;$reopened=New-Object Collections.ArrayList

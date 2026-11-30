@@ -13,7 +13,7 @@ using App=Autodesk.AutoCAD.ApplicationServices.Core.Application;
 using Exception=System.Exception;
 [assembly: ExtensionApplication(typeof(CadViewFixture))]
 public class CadViewFixture:IExtensionApplication {
- string folder=Path.Combine(@"C:\Users\User\Desktop\Sunny\자동화 작업\OpenMemory\test-output","cad-native-"+Guid.NewGuid().ToString("N")),file,response;
+ string folder=Path.Combine(Path.GetTempPath(),"cad-native-"+Guid.NewGuid().ToString("N")),file,response;
  Document fixture,previous;CadBridge bridge;CadViewState saved;byte[] before;
  int step;DateTime next=DateTime.MinValue,deadline=DateTime.UtcNow.AddSeconds(120);
  List<string> checks=new List<string>();

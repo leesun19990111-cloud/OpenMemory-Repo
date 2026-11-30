@@ -9,6 +9,7 @@ import OpenMemoryCore
         return NSWorkspace.shared.urlForApplication(withBundleIdentifier: entry.bundleID)
     }
     static func open(_ entry: Entry) async throws -> String {
+        try Task.checkCancellation()
         guard Validation.entry(entry), let application = application(for: entry) else { return "앱을 찾지 못했습니다. 기록은 유지합니다." }
         let options = NSWorkspace.OpenConfiguration(); options.activates = false; options.createsNewApplicationInstance = false
         if entry.kind == .app {
@@ -24,6 +25,7 @@ import OpenMemoryCore
         }
         guard let target = Validation.documentURL(entry.url) else { return "지원하지 않는 문서 경로" }
         let exists = target.isFileURL ? await FileProbe.exists(target.path) : true
+        try Task.checkCancellation()
         if exists != true {
             var fallback = entry; fallback.kind = .app; fallback.url = ""
             _ = try await open(fallback)

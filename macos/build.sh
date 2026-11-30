@@ -2,7 +2,9 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
-VERSION=3.0.0-preview.1
+VERSION=$(python3 -c 'import json; print(json.load(open("../release.json"))["macos"])')
+BUNDLE_VERSION=$(python3 -c 'import json; print(json.load(open("../release.json"))["macosBundle"])')
+BUILD_NUMBER=$(python3 -c 'import json; print(json.load(open("../release.json"))["macosBuild"])')
 OUT="$ROOT/build"
 APP="$OUT/OpenMemory.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT/artifacts"
@@ -14,6 +16,9 @@ for ARCH in arm64 x86_64; do
 done
 lipo -create "$OUT/OpenMemory-arm64" "$OUT/OpenMemory-x86_64" -output "$APP/Contents/MacOS/OpenMemory"
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $BUNDLE_VERSION" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $BUILD_NUMBER" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :OpenMemoryReleaseVersion string $VERSION" "$APP/Contents/Info.plist"
 cp "$ROOT/../assets/OpenMemory.png" "$APP/Contents/Resources/OpenMemory.png"
 ICONSET="$OUT/OpenMemory.iconset"
 mkdir -p "$ICONSET"
@@ -34,7 +39,7 @@ ditto "$APP" "$OUT/pkg-root/Applications/OpenMemory.app"
 pkgbuild --analyze --root "$OUT/pkg-root" "$OUT/components.plist"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :0:RootRelativeBundlePath' "$OUT/components.plist")" == "Applications/OpenMemory.app" ]]
 /usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$OUT/components.plist"
-pkgbuild --root "$OUT/pkg-root" --component-plist "$OUT/components.plist" --identifier local.openmemory.mac --version 3.0.0 --install-location / "$OUT/artifacts/OpenMemory-$VERSION-universal.pkg"
+pkgbuild --root "$OUT/pkg-root" --component-plist "$OUT/components.plist" --identifier local.openmemory.mac --version "$BUNDLE_VERSION" --install-location / "$OUT/artifacts/OpenMemory-$VERSION-universal.pkg"
 if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
   sudo installer -pkg "$OUT/artifacts/OpenMemory-$VERSION-universal.pkg" -target /
   pkgutil --pkg-info local.openmemory.mac

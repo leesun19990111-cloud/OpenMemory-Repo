@@ -1,5 +1,6 @@
-﻿$ErrorActionPreference='Stop'
+$ErrorActionPreference='Stop'
 $taskRoot=$PSScriptRoot
+. (Join-Path $taskRoot 'build-config.ps1')
 $signer=Join-Path $taskRoot 'tools\ZXPSignCmd.exe'
 $staging=Join-Path ([IO.Path]::GetTempPath()) ('OpenMemory-sign-'+[Guid]::NewGuid().ToString('N'))
 $source=Join-Path $staging 'source'
@@ -14,7 +15,7 @@ try{
  if($LASTEXITCODE -ne 0){throw 'Signing failed'}
  & $signer -verify $zxp
  if($LASTEXITCODE -ne 0){throw 'Adobe signature verification failed'}
- $output=Join-Path $taskRoot 'dist\OpenMemory-v2.5.0'
+ $output=$PayloadRoot
  $package=Join-Path $output 'AdobeBridge'
  New-Item -ItemType Directory -Path $package -Force | Out-Null
  Copy-Item -LiteralPath $zxp -Destination (Join-Path $output 'OpenMemory-Adobe.zxp') -Force

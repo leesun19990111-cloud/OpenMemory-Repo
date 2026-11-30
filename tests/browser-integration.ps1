@@ -1,13 +1,14 @@
-﻿param([string]$BrowserPath = 'C:\Program Files\Google\Chrome\Application\chrome.exe')
+param([string]$BrowserPath = 'C:\Program Files\Google\Chrome\Application\chrome.exe')
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
+. (Join-Path $projectRoot 'build-config.ps1')
 $fixtureRoot = Join-Path $projectRoot ('test-output\browser-' + [guid]::NewGuid().ToString('N'))
 $profilePath = Join-Path $fixtureRoot 'isolated-profile'
 New-Item -ItemType Directory -Path $profilePath -Force | Out-Null
 $browserFile = Split-Path $BrowserPath -Leaf
 $browserName = [IO.Path]::GetFileNameWithoutExtension($BrowserPath)
 $report = New-Object System.Collections.Generic.List[string]
-[void][Reflection.Assembly]::LoadFrom((Join-Path $projectRoot 'dist\OpenMemory-v2.4.0\OpenMemory.exe'))
+[void][Reflection.Assembly]::LoadFrom((Join-Path $PayloadRoot 'OpenMemory.exe'))
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 function Test-Window {
  return @([OpenMemory.Desktop]::Windows().Files | Where-Object { $_.Kind -eq 'Browser' -and $_.DataDirectory -eq $profilePath })
