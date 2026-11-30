@@ -21,4 +21,4 @@ if (!$alreadyRunning) {
  Write-Output ('Tray app running: ' + $process.Id)
  Write-Output ('Executable: ' + [OpenMemory.Desktop]::ProcessPath($process.Id))
 } else { Write-Output 'New tray version is already running.' }
-Write-Output ('Startup enabled: ' + [OpenMemory.Startup]::IsEnabled($newExe))
+Write-Output ('Automatic restoration enabled: ' + [OpenMemory.Startup]::AutoRestoreEnabled($newExe))

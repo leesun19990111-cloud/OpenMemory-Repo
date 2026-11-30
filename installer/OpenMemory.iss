@@ -59,7 +59,7 @@ Name: "adobe"; Description: "Adobe 문서 연결 (호환성 확인이 필요한 
 
 [Tasks]
 Name: "desktopicon"; Description: "바탕 화면 바로 가기 만들기"; Flags: unchecked
-Name: "startup"; Description: "Windows 로그인 시 OpenMemory를 실행하고 저장된 작업 자동 열기"; Flags: unchecked
+Name: "startup"; Description: "Windows 로그인 시 저장된 작업 자동으로 열기"; Flags: unchecked
 
 [Files]
 Source: "{#Payload}\OpenMemory.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -91,10 +91,14 @@ Filename: "{app}\OpenMemory.exe"; Description: "OpenMemory 실행"; Flags: nowai
 
 [Code]
 const RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+#ifdef TestBuild
+      RunValue = 'OpenMemoryInstallerTest';
+#else
+      RunValue = 'OpenMemory';
+#endif
 var Years: TArrayOfString;
     AdobeFiles: TArrayOfString;
-
-#include "RunningApps.iss"
+    StartupTaskDirectory: String;
 
 procedure InitLists();
 begin
@@ -110,10 +114,39 @@ begin
   Result := S;
 end;
 
-function StartupCommand(): String;
+function StartupCommand(Directory: String; Restore: Boolean): String;
 begin
-  Result := '"' + ExpandConstant('{app}\OpenMemory.exe') + '" --startup';
+  Result := '"' + AddBackslash(Directory) + 'OpenMemory.exe"';
+  if Restore then Result := Result + ' --startup'
+  else Result := Result + ' --tray';
 end;
+
+function SetupTaskSelectionSpecified(): Boolean;
+var I: Integer; Argument: String;
+begin
+  Result := True;
+  for I := 1 to ParamCount do begin
+    Argument := Uppercase(ParamStr(I));
+    if (Pos('/TASKS=', Argument) = 1) or (Pos('/MERGETASKS=', Argument) = 1) or
+       (Pos('/LOADINF=', Argument) = 1) then Exit;
+  end;
+  Result := False;
+end;
+
+procedure LoadStartupTaskPreference();
+var Directory, Existing: String;
+begin
+  Directory := WizardDirValue();
+  if (CompareText(Directory, StartupTaskDirectory) = 0) or SetupTaskSelectionSpecified() then Exit;
+  StartupTaskDirectory := Directory;
+  { The running app can change the preference after setup. Use the actual Run entry
+    rather than the last installer's task selection. The old enabled command also matches. }
+  if RegQueryStringValue(HKCU, RunKey, RunValue, Existing) and
+     (CompareText(Existing, StartupCommand(Directory, True)) = 0) then WizardSelectTasks('startup')
+  else WizardSelectTasks('!startup');
+end;
+
+#include "RunningApps.iss"
 
 function InitializeSetup(): Boolean;
 var Version: Cardinal;
@@ -124,14 +157,10 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
-var I: Integer; Target, LibraryPath, Backup, Content, Source, AdobeRoot, Existing: String;
+var I: Integer; Target, LibraryPath, Backup, Content, Source, AdobeRoot: String;
     Old: AnsiString;
 begin
   if CurStep <> ssPostInstall then Exit;
-  if WizardIsTaskSelected('startup') then begin
-    if not RegWriteStringValue(HKCU, RunKey, 'OpenMemory', StartupCommand()) then
-      RaiseException('자동 시작 설정을 저장하지 못했습니다.');
-  end else if RegQueryStringValue(HKCU, RunKey, 'OpenMemory', Existing) and (CompareText(Existing, StartupCommand())=0) then RegDeleteValue(HKCU, RunKey, 'OpenMemory');
   if WizardIsComponentSelected('revit') then
     for I := 0 to GetArrayLength(Years)-1 do begin
       Target := ExpandConstant('{#ConnectionRoot}\Autodesk\Revit\Addins\')+Years[I]+'\OpenMemory.addin';
@@ -155,6 +184,8 @@ begin
     end;
     SaveStringToFile(ExpandConstant('{app}\installed-adobe.flag'), 'OpenMemory', False);
   end;
+  if not RegWriteStringValue(HKCU, RunKey, RunValue, StartupCommand(ExpandConstant('{app}'), WizardIsTaskSelected('startup'))) then
+    RaiseException('OpenMemory의 트레이 시작을 등록하지 못했습니다.');
 end;
 
 function InitializeUninstall(): Boolean;
@@ -167,7 +198,10 @@ var I: Integer; Target, Backup, Value, AdobeRoot: String;
     Existing, Installed: AnsiString;
 begin
   if CurUninstallStep <> usUninstall then Exit;
-  if RegQueryStringValue(HKCU, RunKey, 'OpenMemory', Value) and (CompareText(Value, StartupCommand())=0) then RegDeleteValue(HKCU, RunKey, 'OpenMemory');
+  if RegQueryStringValue(HKCU, RunKey, RunValue, Value) and
+     ((CompareText(Value, StartupCommand(ExpandConstant('{app}'), True))=0) or
+      (CompareText(Value, StartupCommand(ExpandConstant('{app}'), False))=0)) then
+    RegDeleteValue(HKCU, RunKey, RunValue);
   for I := 0 to GetArrayLength(Years)-1 do begin
     Target := ExpandConstant('{#ConnectionRoot}\Autodesk\Revit\Addins\')+Years[I]+'\OpenMemory.addin';
     Backup := ExpandConstant('{app}\connection-backups\Revit\')+Years[I]+'.addin';

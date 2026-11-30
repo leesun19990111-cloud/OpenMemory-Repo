@@ -84,6 +84,7 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if CurPageID = wpSelectTasks then LoadStartupTaskPreference();
   if CurPageID = RunningAppsPage.ID then UpdateRunningAppsPage();
 end;
 
@@ -95,6 +96,7 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  LoadStartupTaskPreference();
   { Also protects silent installation and catches apps launched after the check page. }
   Result := RunningAppMessage();
   if WizardSilent and (Result <> '') then

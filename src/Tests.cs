@@ -58,7 +58,10 @@ namespace OpenMemory {
     Check(Desktop.BrowserArguments(new Entry{Path=@"C:\chrome.exe",Profile="Profile 1"}).Contains("--restore-last-session"),"Chromium session restore switch");
     bool badProfile=false;try{Desktop.BrowserArguments(new Entry{Path=@"C:\chrome.exe",Profile="..\\evil"});}catch(InvalidDataException){badProfile=true;}Check(badProfile,"Browser profile path traversal rejected");
     Check(Desktop.BrowserArguments(new Entry{Path=@"C:\firefox.exe"})=="","Unsupported browser switches not invented");
-    var startupCmd=Startup.Command(@"C:\Program Files\OpenMemory\OpenMemory.exe");var startupArgs=Desktop.SplitArguments(startupCmd);Check(startupArgs.Length==2 && startupArgs[1]=="--startup","Login startup command correctly quoted");
+    var startupExecutable=@"C:\Program Files\OpenMemory\OpenMemory.exe";
+    var startupArgs=Desktop.SplitArguments(Startup.Command(startupExecutable,true));
+    var trayArgs=Desktop.SplitArguments(Startup.Command(startupExecutable,false));
+    Check(startupArgs.SequenceEqual(new[]{startupExecutable,"--startup"}) && trayArgs.SequenceEqual(new[]{startupExecutable,"--tray"}),"Both login modes use a correctly quoted executable and their own argument");
     var resetRoot=Path.Combine(root,"reset-test","sessions");var recordName="20260101-010101-001-abcdef.xml";Directory.CreateDirectory(resetRoot);Data.Write(Path.Combine(resetRoot,recordName),new Session());File.WriteAllText(Path.Combine(resetRoot,"keep.txt"),"not a session");File.WriteAllText(Path.Combine(resetRoot,"unrelated.xml"),"not a session");File.WriteAllText(Path.Combine(resetRoot,"unexpected.DOCX"),"not a session");
     Check(Data.SessionFiles(resetRoot).Length==1,"History accepts only exact OpenMemory session filenames");
     Check(Startup.ResetSessions(resetRoot)==1 && !File.Exists(Path.Combine(resetRoot,recordName)) && File.Exists(Path.Combine(resetRoot,"keep.txt")) && File.Exists(Path.Combine(resetRoot,"unrelated.xml")),"Reset removes only stored session XMLs");

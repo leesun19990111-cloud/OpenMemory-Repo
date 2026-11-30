@@ -16,6 +16,7 @@ namespace OpenMemory {
   static List<string> log=new List<string>();
   static void Check(bool ok,string text){if(!ok)throw new Exception("FAIL: "+text);log.Add("PASS: "+text);}
   [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   static void ClickMenu(ContextMenuStrip menu,ToolStripItem item) {
    var point=new Point(item.Bounds.Left+item.Bounds.Width/2,item.Bounds.Top+item.Bounds.Height/2);
    var position=new IntPtr(point.X|(point.Y<<16));
@@ -34,8 +35,8 @@ namespace OpenMemory {
   static void Release(object o){if(o!=null && Marshal.IsComObject(o))try{Marshal.ReleaseComObject(o);}catch{}}
   public static int Run(string root,string fixture) {
    Directory.CreateDirectory(root);Data.TestRoot=Path.Combine(root,"isolated-app-data");
-   var originalStartup=(object)null;var hadStartup=false;var originalKind=RegistryValueKind.String;
-   using(var key=Registry.CurrentUser.OpenSubKey(Startup.RunKey)){if(key!=null){hadStartup=key.GetValueNames().Contains("OpenMemory");if(hadStartup){originalStartup=key.GetValue("OpenMemory",null,RegistryValueOptions.DoNotExpandEnvironmentNames);originalKind=key.GetValueKind("OpenMemory");}}}
+   var startupTestKey=@"Software\OpenMemory\IntegrationTests\"+Guid.NewGuid().ToString("N");
+   Startup.RunRegistryPath=startupTestKey;
    MainForm f=null,auto=null;var folder=Path.Combine(root,"탐색기 테스트 폴더");Directory.CreateDirectory(folder);
    var appEntry=new Entry {Kind="Application",Path=fixture,Executable=fixture,App="Test Fixture",Source="직접 추가"};
    try {
@@ -80,26 +81,44 @@ namespace OpenMemory {
     var toggle=Field<ToolStripMenuItem>(f,"trayStartup");
     if(toggle.Checked)toggle.PerformClick();
     menu.Show(new Point(80,80));Application.DoEvents();ClickMenu(menu,toggle);
-    Check(Startup.IsEnabled(Application.ExecutablePath) && toggle.Checked,"Startup checkbox registers actual HKCU login command");
+    Check(Startup.AutoRestoreEnabled(Application.ExecutablePath) && toggle.Checked,"Startup checkbox enables restoration on login");
     Check(menu.Visible && icon.Visible,"Startup mouse click keeps the menu and tray icon visible");
-    ClickMenu(menu,toggle);Check(!Startup.IsEnabled(Application.ExecutablePath) && !toggle.Checked && menu.Visible,"Uncheck succeeds without closing the menu");
+    ClickMenu(menu,toggle);Check(!Startup.AutoRestoreEnabled(Application.ExecutablePath) && !toggle.Checked && menu.Visible,"Uncheck succeeds without closing the menu");
+    using(var key=Registry.CurrentUser.OpenSubKey(startupTestKey))
+     Check((string)key.GetValue("OpenMemory")==Startup.Command(Application.ExecutablePath,false),"Uncheck keeps the login registration in tray-only mode");
     menu.Close();Application.DoEvents();Check(!menu.Visible,"Menu still closes when explicitly dismissed");
     Field<ToolStripMenuItem>(f,"traySave").PerformClick();PumpUntil(()=>!Field<bool>(f,"busy"),30000);Check(Engine.History().Length>=3,"Tray save performs an actual desktop capture and stores it");
     Field<ToolStripMenuItem>(f,"trayReset").PerformClick();if(Engine.History().Length!=0)log.Add("Reset diagnostic: "+Field<Label>(f,"status").Text+" / "+Field<TextBox>(f,"details").Text+" / enabled="+Field<ToolStripMenuItem>(f,"trayReset").Enabled);Check(Engine.History().Length==0 && Directory.Exists(folder),"Tray reset clears test session history without deleting original folder");
     Engine.SaveEdited(new Session {Files=new List<Entry>{appEntry}});StopFixtures(fixture);
     Field<ToolStripMenuItem>(f,"trayOpen").PerformClick();PumpUntil(()=>!Field<bool>(f,"busy"),30000);PumpUntil(()=>FixtureVisible(fixture),12000);Check(true,"Tray open reopens the latest saved test application");
     Field<ToolStripMenuItem>(f,"trayExit").PerformClick();Application.DoEvents();Check(f.IsDisposed,"Explicit tray Exit terminates the main form");f=null;
-    StopFixtures(fixture);Startup.SetEnabled(Application.ExecutablePath,true);Startup.DelayMilliseconds=80;
-    auto=new MainForm(false,true);auto.Show();PumpUntil(()=>FixtureVisible(fixture),35000);PumpUntil(()=>!Field<bool>(auto,"busy"),35000);
-    Check(!auto.Visible && Field<NotifyIcon>(auto,"tray").Visible,"Startup mode stays in tray while automatically restoring saved work");
-    Field<ToolStripMenuItem>(auto,"trayExit").PerformClick();Application.DoEvents();auto=null;
+    StopFixtures(fixture);Startup.DelayMilliseconds=80;
+    auto=new MainForm(false,false,true);
+    int shown=0;auto.VisibleChanged+=(s,e)=>{if(auto.Visible)shown++;};
+    auto.Show();var wait=Stopwatch.StartNew();PumpUntil(()=>wait.ElapsedMilliseconds>=500,2000);
+    var loginIcon=Field<NotifyIcon>(auto,"tray");
+    Check(shown==0 && !IsWindowVisible(auto.Handle) && !auto.ShowInTaskbar && loginIcon.Visible,"Tray-only login never displays the work list");
+    Check(!Field<bool>(auto,"autoPending") && !Field<bool>(auto,"busy") && !Desktop.Running(fixture),"Tray-only login leaves saved applications closed");
+    var showMenu=loginIcon.ContextMenuStrip.Items.OfType<ToolStripMenuItem>().Single(item=>item.Text=="목록 창 열기");
+    showMenu.PerformClick();Application.DoEvents();
+    Check(auto.Visible && auto.ShowInTaskbar && shown==1,"Tray menu can reveal the work list after a hidden start");
+    Field<ToolStripMenuItem>(auto,"trayExit").PerformClick();Application.DoEvents();
+    Check(auto.IsDisposed,"Tray-only login can exit normally");auto=null;
+
+    Startup.SetAutoRestore(Application.ExecutablePath,true);
+    auto=new MainForm(false,true);shown=0;
+    auto.VisibleChanged+=(s,e)=>{if(auto.Visible)shown++;};
+    auto.Show();PumpUntil(()=>FixtureVisible(fixture),35000);PumpUntil(()=>!Field<bool>(auto,"busy"),35000);
+    Check(shown==0 && !IsWindowVisible(auto.Handle) && Field<NotifyIcon>(auto,"tray").Visible,"Auto-restore login restores saved work without showing the work list");
+    Field<ToolStripMenuItem>(auto,"trayExit").PerformClick();Application.DoEvents();
+    Check(auto.IsDisposed,"Auto-restore login can exit normally");auto=null;
     log.Add("NOTE: login restoration code path tested; physical reboot/logoff not performed.");return 0;
    }catch(Exception e){log.Add(e.ToString());return 1;}
    finally {
     foreach(var form in new[]{f,auto})if(form!=null){try{var icon=Field<NotifyIcon>(form,"tray");if(icon!=null){icon.Visible=false;icon.Dispose();}form.Dispose();}catch{}}
     StopFixtures(fixture);try{CloseFolder(folder);}catch(Exception e){log.Add("Cleanup: "+e.Message);}
-    using(var key=Registry.CurrentUser.CreateSubKey(Startup.RunKey)){if(hadStartup)key.SetValue("OpenMemory",originalStartup,originalKind);else key.DeleteValue("OpenMemory",false);}
-    Startup.DelayMilliseconds=15000;Data.TestRoot=null;File.WriteAllLines(Path.Combine(root,"integration-results.txt"),log);
+    Registry.CurrentUser.DeleteSubKey(startupTestKey,false);
+    Startup.RunRegistryPath=Startup.RunKey;Startup.DelayMilliseconds=15000;Data.TestRoot=null;File.WriteAllLines(Path.Combine(root,"integration-results.txt"),log);
    }
   }
  }

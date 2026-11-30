@@ -22,9 +22,13 @@ namespace OpenMemory {
     if(args.Length == 2 && args[0] == "--render") {
      SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext()); using(var f = new MainForm(true)) { f.Show(); f.WaitForIcons(); using(var bmp = new Bitmap(f.Width,f.Height)) { f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.Size)); bmp.Save(args[1]); } f.Close(); } return 0;
     }
+    bool startupMode=args.Contains("--startup"),trayMode=args.Contains("--tray");
     using(var mutex = new Mutex(false,"Local\\OpenMemory.Desktop")) {
-     if(!mutex.WaitOne(0,false)) { MessageBox.Show("OpenMemory가 이미 실행 중입니다. 작업 표시줄에서 확인하세요.","OpenMemory"); return 0; }
-     try { Application.Run(new MainForm(false,args.Contains("--startup"),args.Contains("--tray"))); } finally { mutex.ReleaseMutex(); }
+     if(!mutex.WaitOne(0,false)) {
+      if(!startupMode && !trayMode)MessageBox.Show("OpenMemory가 이미 실행 중입니다. 작업 표시줄에서 확인하세요.","OpenMemory");
+      return 0;
+     }
+     try { Application.Run(new MainForm(false,startupMode,trayMode)); } finally { mutex.ReleaseMutex(); }
     }
     return 0;
    } catch(Exception e) { if(args.Length == 0) MessageBox.Show(e.Message,"OpenMemory",MessageBoxButtons.OK,MessageBoxIcon.Error); else { try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"error.log"),e.ToString()); } catch {} } return 1; }
@@ -42,7 +46,11 @@ namespace OpenMemory {
   readonly HashSet<string> iconPending=new HashSet<string>();
   CancellationTokenSource cancellation;
   NotifyIcon tray; ToolStripMenuItem traySave,trayOpen,trayReset,trayStartup,trayExit; bool quitting, autoPending;
+  readonly bool restoreOnLogin;
+  bool startHidden, startupQueued;
   public MainForm(bool previewMode,bool startupMode=false,bool trayMode=false) {
+   startHidden=!previewMode && (startupMode || trayMode);
+   restoreOnLogin=!previewMode && startupMode;
    preview = previewMode; Text="OpenMemory "+Application.ProductVersion+" · 작업 이어 열기"; Size=new Size(1200,900); MinimumSize=new Size(1120,820); StartPosition=FormStartPosition.CenterScreen;
    Font=new Font("맑은 고딕",10); BackColor=Brand.Surface; ForeColor=navy; AutoScaleMode=AutoScaleMode.Dpi;
    Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -110,18 +118,30 @@ namespace OpenMemory {
     current.Files=new List<Entry>{new Entry {Path=@"C:\예시\프로젝트 제안서.pptx",Title="프로젝트 제안서.pptx",App="PowerPoint",Note="파일·창 배치",Source="화면 예시"},new Entry {Path=@"C:\예시\레이아웃.psd",Title="레이아웃.psd",App="Photoshop",Note="감지된 파일 경로",Source="화면 예시"},new Entry {Kind="Folder",Path=@"C:\예시\설계 작업",Title="설계 작업",App="파일 탐색기",Note="폴더·창 배치",Source="화면 예시"},new Entry {Kind="Application",Path=@"C:\예시\Figma.exe",Title="Figma",App="Figma",Note="앱 실행·제목 보관",Source="화면 예시"},new Entry {Kind="Browser",Path=@"C:\예시\msedge.exe",Title="Microsoft Edge",App="Edge",Note="마지막 종료 세션·창 배치",Source="화면 예시"}};
     ShowFiles();files.Items[2].Selected=true;status.Text="화면 미리보기 · 예시 작업 목록 (개인 작업 기록 아님)";
    }
-   if(!preview) {
-    SetupTray();
-    if(startupMode || trayMode){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
-    Shown+=async(s,e)=>{
-     if(startupMode || trayMode)Hide();
-     if(startupMode && Startup.IsEnabled(Application.ExecutablePath)){
-      autoPending=true;status.Text="로그인 후 15초 대기 중 · 저장된 작업을 자동으로 엽니다.";
-      await Task.Delay(Startup.DelayMilliseconds);
-      if(autoPending && !IsDisposed && !busy && Startup.IsEnabled(Application.ExecutablePath)){autoPending=false;await RestoreLatest();}
-     }
-    };
+   if(!preview)SetupTray();
+   if(startHidden)ShowInTaskbar=false;
+  }
+  protected override void SetVisibleCore(bool value) {
+   if(!value || !startHidden){base.SetVisibleCore(value);return;}
+
+   // Application.Run tries to show its main form. Keep a hidden handle so the tray can close it.
+   if(!IsHandleCreated)CreateHandle();
+   if(restoreOnLogin && !startupQueued) {
+    startupQueued=true;
+    BeginInvoke(new Action(RestoreAfterLogin));
    }
+  }
+  async void RestoreAfterLogin() {
+   try {
+    if(!Startup.AutoRestoreEnabled(Application.ExecutablePath))return;
+    autoPending=true;
+    status.Text="로그인 후 15초 대기 중 · 저장된 작업을 자동으로 엽니다.";
+    await Task.Delay(Startup.DelayMilliseconds);
+    if(autoPending && !IsDisposed && !busy && Startup.AutoRestoreEnabled(Application.ExecutablePath)){
+     autoPending=false;
+     await RestoreLatest();
+    }
+   } catch(Exception error) {if(!IsDisposed)Error(error);}
   }
   Control[] mutableControls;
   Button Button(string text,int width,int height,bool primary) {
@@ -207,7 +227,7 @@ namespace OpenMemory {
    try {currentPath=Engine.SaveEdited(current);RefreshHistory(currentPath);status.Text=selected.Length+"개 항목을 이 목록에서 제외하고 저장했습니다. 현재 작업 저장을 누르면 열린 작업을 새로 수집합니다.";}catch(Exception e){Error(e);}
   }
   void Notify(string message) {if(tray!=null && !Visible){tray.BalloonTipTitle="OpenMemory";tray.BalloonTipText=message;tray.ShowBalloonTip(4000);}}
-  void Reveal() {ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();}
+  void Reveal() {startHidden=false;ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();}
   async Task RestoreLatest() {
    if(busy)return;
    var paths=Engine.History();if(paths.Length==0){Notify("저장된 작업이 없습니다. 현재 작업 저장을 먼저 실행하세요.");return;}
@@ -222,8 +242,8 @@ namespace OpenMemory {
    traySave=new ToolStripMenuItem("현재 작업 저장");traySave.Click+=async(s,e)=>await CaptureSession(true);
    trayReset=new ToolStripMenuItem("저장된 작업 초기화");trayReset.Click+=(s,e)=>ResetSaved();
    trayOpen=new ToolStripMenuItem("저장된 파일 열기");trayOpen.Click+=async(s,e)=>await RestoreLatest();
-   trayStartup=new ToolStripMenuItem("컴퓨터 시작 시 열기"){Checked=Startup.IsEnabled(Application.ExecutablePath),ToolTipText="Windows 로그인 후 저장된 작업을 자동으로 엽니다."};
-   trayStartup.Click+=(s,e)=>{try {var enabled=!trayStartup.Checked;Startup.SetEnabled(Application.ExecutablePath,enabled);trayStartup.Checked=Startup.IsEnabled(Application.ExecutablePath);if(!enabled)autoPending=false;status.Text=enabled?"Windows 로그인 시 OpenMemory 실행 및 저장 작업 자동 복원 켜짐":"시작 시 자동 복원 꺼짐";}catch(Exception ex){Error(ex);}};
+   trayStartup=new ToolStripMenuItem("컴퓨터 시작 시 열기"){Checked=Startup.AutoRestoreEnabled(Application.ExecutablePath),ToolTipText="Windows 로그인 후 저장된 작업을 자동으로 엽니다."};
+   trayStartup.Click+=(s,e)=>{try {var enabled=!trayStartup.Checked;Startup.SetAutoRestore(Application.ExecutablePath,enabled);trayStartup.Checked=enabled;if(!enabled)autoPending=false;status.Text=enabled?"로그인 시 저장된 작업 자동 복원 켜짐":"로그인 시 트레이에서 대기 · 자동 복원 꺼짐";}catch(Exception ex){Error(ex);}};
    bool keepOpenForStartup=false;
    menu.ItemClicked+=(s,e)=>{keepOpenForStartup=e.ClickedItem==trayStartup;};
    menu.Closing+=(s,e)=>{if(e.CloseReason==ToolStripDropDownCloseReason.ItemClicked && keepOpenForStartup){e.Cancel=true;}keepOpenForStartup=false;};

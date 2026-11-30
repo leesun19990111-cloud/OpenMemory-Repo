@@ -1,16 +1,25 @@
 using System;
 using System.IO;
-using System.Linq;
 using Microsoft.Win32;
 
 namespace OpenMemory {
  public static class Startup {
   internal static int DelayMilliseconds=15000;
   public const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
-  public static string Command(string executable) {if(!Data.IsExecutable(executable))throw new ArgumentException("실행 파일 경로 확인 필요");return Desktop.Quote(executable)+" --startup";}
-  public static bool IsEnabled(string executable) {using(var key=Registry.CurrentUser.OpenSubKey(RunKey))return key!=null && String.Equals(Convert.ToString(key.GetValue("OpenMemory")),Command(executable),StringComparison.OrdinalIgnoreCase);}
-  public static void SetEnabled(string executable,bool enabled) {
-   using(var key=Registry.CurrentUser.CreateSubKey(RunKey)) {if(enabled)key.SetValue("OpenMemory",Command(executable),RegistryValueKind.String);else key.DeleteValue("OpenMemory",false);}
+  internal static string RunRegistryPath=RunKey;
+  const string ValueName="OpenMemory";
+
+  public static string Command(string executable,bool autoRestore) {
+   if(!Data.IsExecutable(executable))throw new ArgumentException("실행 파일 경로 확인 필요");
+   return Desktop.Quote(executable)+(autoRestore?" --startup":" --tray");
+  }
+  public static bool AutoRestoreEnabled(string executable) {
+   using(var key=Registry.CurrentUser.OpenSubKey(RunRegistryPath))
+    return key!=null && String.Equals(key.GetValue(ValueName) as string,Command(executable,true),StringComparison.OrdinalIgnoreCase);
+  }
+  public static void SetAutoRestore(string executable,bool enabled) {
+   using(var key=Registry.CurrentUser.CreateSubKey(RunRegistryPath))
+    key.SetValue(ValueName,Command(executable,enabled),RegistryValueKind.String);
   }
   public static int ResetSessions(string root) {
    // Reset only our session XML files; original documents and startup preferences are untouched.
