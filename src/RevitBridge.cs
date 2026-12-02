@@ -63,7 +63,7 @@ namespace OpenMemory {
       File.Delete(path); // Claim once; no replay if a modal dialog postpones processing.
       var already = app.Application.Documents.Cast<Document>().FirstOrDefault(d=>!d.IsLinked && d.PathName.Equals(request.Path,StringComparison.OrdinalIgnoreCase));
       bool continuedWithoutReferences=false;
-      var ui=already==null?RevitOpen.OpenAndActivate(app,request.Path,out continuedWithoutReferences)
+      var ui=already==null?RevitOpen.OpenAndActivate(app,request.Path,OpenNotice.PathFor(path),out continuedWithoutReferences)
                            :app.OpenAndActivateDocument(already.PathName);
       if(continuedWithoutReferences)result.Message="해결되지 않은 참조를 무시하고 프로젝트를 열었습니다.";
       if(request.RevitViews!=null && request.RevitViews.Count>0) {
@@ -94,12 +94,16 @@ namespace OpenMemory {
  internal static class RevitOpen {
   const string UnresolvedReferencesDialog="TaskDialog_Unresolved_References";
 
-  internal static UIDocument OpenAndActivate(UIApplication app,string path,out bool continuedWithoutReferences) {
+  internal static UIDocument OpenAndActivate(UIApplication app,string path,string noticePath,out bool continuedWithoutReferences) {
    bool continued=false;
    EventHandler<DialogBoxShowingEventArgs> chooseContinue=(sender,args)=>{
     var dialog=args as TaskDialogShowingEventArgs;
     if(dialog!=null && String.Equals(dialog.DialogId,UnresolvedReferencesDialog,StringComparison.Ordinal) &&
-       dialog.OverrideResult((int)TaskDialogResult.CommandLink2))continued=true;
+       dialog.OverrideResult((int)TaskDialogResult.CommandLink2)) {
+     continued=true;
+     return;
+    }
+    PublishNotice(noticePath,args);
    };
 
    // Limit the Revit dialog override to this one OpenMemory model open.
@@ -108,8 +112,18 @@ namespace OpenMemory {
     return app.OpenAndActivateDocument(path);
    } finally {
     app.DialogBoxShowing-=chooseContinue;
+    try{File.Delete(noticePath);}catch(IOException){}catch(UnauthorizedAccessException){}
     continuedWithoutReferences=continued;
    }
+  }
+  static void PublishNotice(string path,DialogBoxShowingEventArgs args) {
+   try {
+    var task=args as TaskDialogShowingEventArgs;
+    var box=args as MessageBoxShowingEventArgs;
+    var message=(task!=null?task.Message:box!=null?box.Message:"")??"";
+    if(message.Length>240)message=message.Substring(0,240)+"…";
+    Data.Write(path,new OpenNotice {DialogId=args.DialogId??"",Message=message});
+   } catch(IOException){}catch(UnauthorizedAccessException){}catch(InvalidOperationException){}
   }
  }
  public static class RevitViews {

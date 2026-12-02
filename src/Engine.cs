@@ -101,7 +101,8 @@ namespace OpenMemory {
    var path=Path.Combine(folder??Data.SessionRoot,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N").Substring(0,6)+".xml");
    Data.Write(path,session);return path;
   }
-  public static async Task<string> Restore(Entry e, CancellationToken token) {
+  public static Task<string> Restore(Entry e,CancellationToken token) {return Restore(e,token,null);}
+  public static async Task<string> Restore(Entry e,CancellationToken token,Action<string> onAttention) {
    if(Data.EntryPath(e).Length == 0) return "지원하지 않는 대상 경로";
    token.ThrowIfCancellationRequested();
    var kind=Data.KindOf(e);
@@ -119,7 +120,7 @@ namespace OpenMemory {
     using(var p=Process.Start(new ProcessStartInfo(e.Path,kind=="Browser"?Desktop.BrowserArguments(e):""){UseShellExecute=true})){}
     return kind=="Browser" && Desktop.Chromium(e.Path)?"브라우저의 마지막 종료 세션 복원 요청 전달":"프로그램만 실행 · 문서 제목·경로 기록은 보관됨 (파일 복원 아님)";
    }
-   if(Data.IsRevit(e.Path)) return await RestoreRevit(e,token);
+   if(Data.IsRevit(e.Path)) return await RestoreRevit(e,token,onAttention);
    if(Data.IsCad(e.Path) && e.CadView!=null)return await CadClient.Restore(e,token);
    if(Adobe.SupportedExecutable(e.Executable))return await Adobe.Restore(e,token);
    var start = new ProcessStartInfo(e.Path) { UseShellExecute = true };
@@ -127,7 +128,7 @@ namespace OpenMemory {
    using(var p = Process.Start(start)) {}
    return "열기 요청 전달 (문서 열림 여부는 앱에서 확인)";
   }
-  static async Task<string> RestoreRevit(Entry e, CancellationToken token) {
+  static async Task<string> RestoreRevit(Entry e,CancellationToken token,Action<string> onAttention) {
    if(String.IsNullOrEmpty(e.Executable) || !Path.GetFileName(e.Executable).Equals("Revit.exe",StringComparison.OrdinalIgnoreCase) || !File.Exists(e.Executable)) return "Revit 버전 지정 필요: 파일을 선택하고 [Revit 버전 지정]";
    Func<BridgeState> find = () => Data.Bridges().Where(s=>s.Executable.Equals(e.Executable,StringComparison.OrdinalIgnoreCase)).OrderByDescending(s=>s.Files.Any(f=>f.Path.Equals(e.Path,StringComparison.OrdinalIgnoreCase))).FirstOrDefault();
    var host = find();
@@ -141,12 +142,29 @@ namespace OpenMemory {
     }
     bool running = Process.GetProcessesByName("Revit").Any(p=> { try { using(p) return p.MainModule.FileName.Equals(e.Executable,StringComparison.OrdinalIgnoreCase); } catch { return false; } });
     if(!running) using(var p = Process.Start(new ProcessStartInfo(e.Executable) { UseShellExecute = true })) {}
-    for(int i=0; i<120 && host==null; i++) { await Task.Delay(1000,token); host = find(); }
+    bool showedStartHint=false;
+    for(int i=0; i<120 && host==null; i++) {
+     await Task.Delay(1000,token);host=find();
+     if(i==14 && host==null && onAttention!=null) {
+      showedStartHint=true;
+      onAttention("Revit 시작 대기 중입니다. Revit의 시작 화면, 로그인 또는 추가 기능 허용 창이 열려 있는지 확인하세요.");
+     }
+    }
     if(host == null) return "Revit 연결 대기 초과: 시작 화면·추가 기능 허용 창을 확인하고 재시도";
+    if(showedStartHint)onAttention(null);
    }
    token.ThrowIfCancellationRequested();
    if(Data.HasViews(e) && host.ViewProtocol<1)return "Revit 뷰 연결 업데이트 필요: 새 설치 후 Revit을 다시 시작하세요. 뷰 복원 미완료";
-   var result=await BridgeClient.Send(Data.BridgeRoot,host,new OpenRequest {Path=e.Path,RevitViews=e.RevitViews},token);
+   Action<OpenNotice> onNotice=null;
+   if(onAttention!=null)onNotice=notice=>{
+    if(notice==null){onAttention(null);return;}
+    var message=(notice.Message??"").Trim();
+    if(message.Length>240)message=message.Substring(0,240)+"…";
+    onAttention("Revit에 확인할 창이 열렸습니다. Revit에서 선택하면 복원이 이어집니다."+
+     (message.Length>0?Environment.NewLine+message:"")+
+     (String.IsNullOrEmpty(notice.DialogId)?"":" ["+notice.DialogId+"]"));
+   };
+   var result=await BridgeClient.Send(Data.BridgeRoot,host,new OpenRequest {Path=e.Path,RevitViews=e.RevitViews},token,onNotice:onNotice);
    if(result==null)return "열림 확인 시간 초과: Revit 대화상자 확인 (이미 처리 중일 수 있음)";
    return result.Success?"Revit 열림 확인"+(String.IsNullOrEmpty(result.Message)?"":" · "+result.Message):"Revit: "+result.Message;
   }

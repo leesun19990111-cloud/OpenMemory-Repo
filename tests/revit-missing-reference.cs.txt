@@ -47,6 +47,9 @@ var handlerType=bridge.GetType("OpenMemory.Handler",true);
 var handler=(IExternalEventHandler)Activator.CreateInstance(handlerType);
 var process=System.Diagnostics.Process.GetCurrentProcess();
 var results=new List<string>();
+const string reviewId="OpenMemory.TestReview";
+const string reviewText="OpenMemory fixture only: confirm before opening";
+bool reviewSeen=false,reviewReported=false;
 try {
  foreach(var model in new[]{missing,clean}) {
   var path=System.IO.Path.Combine(bridgeRoot,"open-"+process.Id+"-"+Guid.NewGuid().ToString("N")+".xml");
@@ -57,7 +60,28 @@ try {
   requestType.GetField("Started").SetValue(request,process.StartTime.ToUniversalTime().Ticks);
   requestType.GetField("Expires").SetValue(request,DateTimeOffset.UtcNow.AddMinutes(1).ToString("o"));
   data.GetMethod("Write").MakeGenericMethod(requestType).Invoke(null,new[]{path,request});
-  handler.Execute(uiapp);
+  // Inject a harmless prompt only when opening the second fixture. This test handler is
+  // registered after OpenMemory's handler so it can verify the notice before answering.
+  var noticePath=System.IO.Path.ChangeExtension(path,".notice");
+  EventHandler<Autodesk.Revit.DB.Events.DocumentOpeningEventArgs> injectReview=(sender,args)=>{
+   if(model!=clean || !string.Equals(args.PathName,clean,StringComparison.OrdinalIgnoreCase))return;
+   EventHandler<Autodesk.Revit.UI.Events.DialogBoxShowingEventArgs> answerTest=(s,dialog)=>{
+    if(dialog.DialogId!=reviewId)return;
+    reviewSeen=true;
+    try {
+     var notice=System.Xml.Linq.XDocument.Load(noticePath).Root;
+     reviewReported=(string)notice.Element("DialogId")==reviewId && ((string)notice.Element("Message")??"").Contains(reviewText);
+    } catch(System.IO.IOException) {}
+    dialog.OverrideResult((int)TaskDialogResult.Ok);
+   };
+   uiapp.DialogBoxShowing+=answerTest;
+   try {
+    using(var prompt=new TaskDialog("OpenMemory confirmation fixture") {Id=reviewId,MainInstruction=reviewText,CommonButtons=TaskDialogCommonButtons.Ok})
+     prompt.Show();
+   } finally {uiapp.DialogBoxShowing-=answerTest;}
+  };
+  app.DocumentOpening+=injectReview;
+  try {handler.Execute(uiapp);}finally{app.DocumentOpening-=injectReview;}
   var responsePath=path.Substring(0,path.Length-4)+".result.xml";
   var result=System.Xml.Linq.XDocument.Load(responsePath).Root;
   if((bool)result.Element("Success")!=true || !string.Equals(uiapp.ActiveUIDocument.Document.PathName,model,StringComparison.OrdinalIgnoreCase))
@@ -67,6 +91,8 @@ try {
    throw new InvalidOperationException("The unresolved CAD reference did not reach the bridge dialog handler.");
   if(model==clean && !string.IsNullOrEmpty(message))
    throw new InvalidOperationException("Unexpected missing-reference note on the following clean model.");
+  if(System.IO.File.Exists(noticePath))
+   throw new InvalidOperationException("The dialog notice was not cleaned after opening.");
   results.Add(message??"");
  }
 } finally {
@@ -76,4 +102,6 @@ try {
 }
 if(original.Any(f=>!f.Value.SequenceEqual(System.IO.File.ReadAllBytes(f.Key))))
  throw new InvalidOperationException("A fixture model changed on disk.");
-return new {MissingReference=results[0],FollowingCleanModelOpened=results.Count==2,FixtureFilesUnchanged=true};
+if(!reviewSeen || !reviewReported)
+ throw new InvalidOperationException("Revit did not report the fixture confirmation before the test answered.");
+return new {MissingReference=results[0],FollowingCleanModelOpened=results.Count==2,ManualPromptReported=true,FixtureFilesUnchanged=true};

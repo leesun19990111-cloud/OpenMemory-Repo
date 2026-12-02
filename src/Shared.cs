@@ -77,6 +77,11 @@ namespace OpenMemory {
   public bool Success;
   public string Message = "";
  }
+ public class OpenNotice {
+  public string DialogId = "";
+  public string Message = "";
+  public static string PathFor(string request) {return Path.ChangeExtension(request,".notice");}
+ }
  public static class Data {
   public const int CurrentSchema=3;
   internal static string TestRoot=null;

@@ -11,6 +11,7 @@ namespace OpenMemory {
   public Entry Entry;
   public int Completed, Total;
   public string Message;
+  public bool IsAttentionUpdate;
  }
  public static class RestoreQueue {
   public const int DefaultParallelApps=3;

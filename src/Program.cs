@@ -209,9 +209,24 @@ namespace OpenMemory {
    try {
     status.Text="이미 열린 파일을 확인 중…";
     var active=await Engine.ScanForRestore(selected,cancellation.Token); var open=new HashSet<string>(active.Files.Select(Data.Key),StringComparer.OrdinalIgnoreCase);
-    var progress=new Progress<RestoreProgress>(p=>{if(IsDisposed)return;processed=Math.Max(processed,p.Completed);details.AppendText(Data.Label(p.Entry)+" — "+p.Message+Environment.NewLine);status.Text="복원 "+processed+"/"+p.Total+" · 창이 나타나는 대로 배치 중";});
+    Entry attentionEntry=null;
+    IProgress<RestoreProgress> progress=new Progress<RestoreProgress>(p=>{
+     if(IsDisposed)return;
+     if(p.Message!=null)details.AppendText(Data.Label(p.Entry)+" — "+p.Message+Environment.NewLine);
+     if(p.IsAttentionUpdate && p.Message!=null) {
+       attentionEntry=p.Entry;
+       status.Text="Revit 확인 대기 · "+Data.Label(p.Entry);
+       Notify("Revit 확인이 필요합니다. Revit 창을 확인하세요.");
+       return;
+     }
+     if(attentionEntry==p.Entry)attentionEntry=null;
+     processed=Math.Max(processed,p.Completed);
+     if(attentionEntry==null)status.Text="복원 "+processed+"/"+p.Total+" · 창이 나타나는 대로 배치 중";
+    });
     var placementProgress=new Progress<string>(message=>{if(!IsDisposed)details.AppendText(message+Environment.NewLine);});
-    var opening=RestoreQueue.Run(selected,open,(int)parallelApps.Value,(int)delay.Value*1000,Engine.Restore,progress,cancellation.Token);
+    var opening=RestoreQueue.Run(selected,open,(int)parallelApps.Value,(int)delay.Value*1000,
+     (entry,token)=>Engine.Restore(entry,token,message=>progress.Report(new RestoreProgress {Entry=entry,Message=message,Total=selected.Length,IsAttentionUpdate=true})),
+     progress,cancellation.Token);
     var placement=OpenMemory.Layout.RestoreWhileOpening(current,opening,cancellation.Token,placementProgress);
     await Task.WhenAll((Task)opening,placement);processed=opening.Result;
     details.AppendText(placement.Result+Environment.NewLine);

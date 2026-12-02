@@ -19,6 +19,7 @@ namespace OpenMemory {
    var result=await sent;
    check(result.Success && result.Message=="views restored" && Directory.GetFiles(folder,"open-*.xml").Length==0,"Bridge response returned and request/response cleaned");
    check(await BridgeClient.Send(folder,host,new OpenRequest(),CancellationToken.None,30,5)==null && Directory.GetFiles(folder,"open-*.xml").Length==0,"Bridge timeout cleans pending request without touching host process");
+   await CheckReviewNotice(folder,host,check);
    using(var cancel=new CancellationTokenSource()) {
     var pending=BridgeClient.Send(folder,host,new OpenRequest(),cancel.Token,1000,10);cancel.Cancel();bool canceled=false;
     try{await pending;}catch(OperationCanceledException){canceled=true;}
@@ -32,6 +33,30 @@ namespace OpenMemory {
    try {Data.Write(atomic,new OpenResult {Message="after"});}finally{held.Dispose();}
    await release;
    check(Data.Read<OpenResult>(atomic).Message=="after","Atomic session replacement tolerates a temporary file-sharing lock");
+  }
+  static async Task CheckReviewNotice(string folder,BridgeState host,Action<bool,string> check) {
+   int count=0;
+   var arrived=new TaskCompletionSource<OpenNotice>();
+   var cleared=new TaskCompletionSource<bool>();
+   var reply=BridgeClient.Send(folder,host,new OpenRequest(),CancellationToken.None,1000,10,notice=>{
+    if(notice==null){cleared.TrySetResult(true);return;}
+    Interlocked.Increment(ref count);
+    arrived.TrySetResult(notice);
+   });
+   var request=Directory.GetFiles(folder,"open-*.xml").Single();
+   var noticePath=OpenNotice.PathFor(request);
+   File.WriteAllText(noticePath,"incomplete");
+   await Task.Delay(400);
+   Data.Write(noticePath,new OpenNotice {DialogId="Fixture_Review",Message="Confirm linked model"});
+   check(await Task.WhenAny(arrived.Task,reply)==arrived.Task && arrived.Task.Result.DialogId=="Fixture_Review",
+    "Bridge reports a complete review notice while the open request is still pending");
+   await Task.Delay(650);
+   check(count==1 && !reply.IsCompleted,"Repeated polls yield one notice and a fresh reply window");
+   File.Delete(noticePath);
+   check(await Task.WhenAny(cleared.Task,reply)==cleared.Task,"Bridge clears review state when the prompt goes away");
+   Data.Write(Path.ChangeExtension(request,".result.xml"),new OpenResult {Success=true});
+   var result=await reply;
+   check(result!=null && result.Success && !File.Exists(noticePath),"Review does not prevent later open confirmation and cleanup");
   }
  }
 }
