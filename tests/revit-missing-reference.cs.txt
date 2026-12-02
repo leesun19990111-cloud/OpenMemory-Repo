@@ -1,0 +1,79 @@
+// Run in Revit 2026 with transaction="none". Inject a new fixture folder and the built DLL path.
+var folder=@"__OPENMEMORY_FIXTURE__";
+var bridgePath=@"__OPENMEMORY_REVIT_BRIDGE__";
+var previous=uiapp.ActiveUIDocument?.Document;
+if(previous==null || previous.IsModelInCloud || !System.IO.File.Exists(previous.PathName))
+ throw new InvalidOperationException("A saved local active model is needed to safely return after the fixture.");
+
+System.IO.Directory.CreateDirectory(folder);
+var link=System.IO.Path.Combine(folder,"OpenMemory-Fixture.dxf");
+System.IO.File.WriteAllText(link,string.Join("\r\n",new[]{
+ "0","SECTION","2","HEADER","9","$ACADVER","1","AC1009","0","ENDSEC",
+ "0","SECTION","2","ENTITIES","0","LINE","8","0","10","0","20","0","30","0",
+ "11","1000","21","1000","31","0","0","ENDSEC","0","EOF",""
+}));
+var missing=System.IO.Path.Combine(folder,"OpenMemory-MissingLink.rvt");
+var clean=System.IO.Path.Combine(folder,"OpenMemory-NoLinks.rvt");
+foreach(var model in new[]{missing,clean}) {
+ var fixture=app.NewProjectDocument(UnitSystem.Metric);
+ try {
+  if(model==missing) {
+   using(var transaction=new Transaction(fixture,"Link disposable CAD fixture")) {
+    transaction.Start();
+    var level=Level.Create(fixture,0);
+    var planType=new FilteredElementCollector(fixture).OfClass(typeof(ViewFamilyType))
+      .Cast<ViewFamilyType>().First(v=>v.ViewFamily==ViewFamily.FloorPlan);
+    var plan=ViewPlan.Create(fixture,planType.Id,level.Id);
+    using(var options=new DWGImportOptions {Placement=ImportPlacement.Origin,ThisViewOnly=false}) {
+     ElementId linkId;
+     if(!fixture.Link(link,options,plan,out linkId) || !((ImportInstance)fixture.GetElement(linkId)).IsLinked)
+      throw new InvalidOperationException("CAD fixture must be linked.");
+    }
+    if(transaction.Commit()!=TransactionStatus.Committed)throw new InvalidOperationException("Fixture link did not commit.");
+   }
+  }
+  fixture.SaveAs(model);
+ } finally {fixture.Close(false);}
+}
+System.IO.File.Move(link,link+".missing");
+var original=new[]{missing,clean}.ToDictionary(p=>p,System.IO.File.ReadAllBytes);
+
+var bridge=System.Reflection.Assembly.Load(System.IO.File.ReadAllBytes(bridgePath));
+var data=bridge.GetType("OpenMemory.Data",true);
+data.GetField("TestRoot",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).SetValue(null,folder);
+var bridgeRoot=(string)data.GetProperty("BridgeRoot").GetValue(null);
+System.IO.Directory.CreateDirectory(bridgeRoot);
+var handlerType=bridge.GetType("OpenMemory.Handler",true);
+var handler=(IExternalEventHandler)Activator.CreateInstance(handlerType);
+var process=System.Diagnostics.Process.GetCurrentProcess();
+var results=new List<string>();
+try {
+ foreach(var model in new[]{missing,clean}) {
+  var path=System.IO.Path.Combine(bridgeRoot,"open-"+process.Id+"-"+Guid.NewGuid().ToString("N")+".xml");
+  var requestType=bridge.GetType("OpenMemory.OpenRequest",true);
+  var request=Activator.CreateInstance(requestType);
+  requestType.GetField("Path").SetValue(request,model);
+  requestType.GetField("Pid").SetValue(request,process.Id);
+  requestType.GetField("Started").SetValue(request,process.StartTime.ToUniversalTime().Ticks);
+  requestType.GetField("Expires").SetValue(request,DateTimeOffset.UtcNow.AddMinutes(1).ToString("o"));
+  data.GetMethod("Write").MakeGenericMethod(requestType).Invoke(null,new[]{path,request});
+  handler.Execute(uiapp);
+  var responsePath=path.Substring(0,path.Length-4)+".result.xml";
+  var result=System.Xml.Linq.XDocument.Load(responsePath).Root;
+  if((bool)result.Element("Success")!=true || !string.Equals(uiapp.ActiveUIDocument.Document.PathName,model,StringComparison.OrdinalIgnoreCase))
+   throw new InvalidOperationException("OpenMemory did not activate the requested fixture: "+result);
+  var message=(string)result.Element("Message");
+  if(model==missing && (message==null || !message.Contains("해결되지 않은 참조")))
+   throw new InvalidOperationException("The unresolved CAD reference did not reach the bridge dialog handler.");
+  if(model==clean && !string.IsNullOrEmpty(message))
+   throw new InvalidOperationException("Unexpected missing-reference note on the following clean model.");
+  results.Add(message??"");
+ }
+} finally {
+ var active=uiapp.ActiveUIDocument?.Document;
+ if(active!=null && original.ContainsKey(active.PathName))uiapp.OpenAndActivateDocument(previous.PathName);
+ foreach(var fixture in app.Documents.Cast<Document>().Where(d=>original.ContainsKey(d.PathName)).ToList())fixture.Close(false);
+}
+if(original.Any(f=>!f.Value.SequenceEqual(System.IO.File.ReadAllBytes(f.Key))))
+ throw new InvalidOperationException("A fixture model changed on disk.");
+return new {MissingReference=results[0],FollowingCleanModelOpened=results.Count==2,FixtureFilesUnchanged=true};

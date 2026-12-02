@@ -38,3 +38,7 @@ release/*
 !release/OpenMemory-Setup-2.6.1-x64.sha256
 !release/OpenMemory-2.6.1-사용설명서.txt
 !release/OpenMemory-2.6.1-검증결과.md
+!release/OpenMemory-Setup-2.6.2-x64.exe
+!release/OpenMemory-Setup-2.6.2-x64.sha256
+!release/OpenMemory-2.6.2-사용설명서.txt
+!release/OpenMemory-2.6.2-검증결과.md

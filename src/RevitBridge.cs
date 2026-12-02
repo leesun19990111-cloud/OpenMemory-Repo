@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Events;
 
 namespace OpenMemory {
  public class RevitBridge : IExternalApplication {
@@ -27,6 +28,7 @@ namespace OpenMemory {
   Queue<RevitViewState> pending;
   RevitViewState current;
   string pendingResponse;
+  string pendingOpenNote;
   int total,opened,zoomed;
   List<string> restoreNotes;
   DateTime nextCapture=DateTime.MinValue;
@@ -44,7 +46,9 @@ namespace OpenMemory {
       var item=pending.Dequeue();
       try {RevitViews.Activate(restoring,item);opened++;current=item;}catch(Exception ex){restoreNotes.Add(item.Name+": "+ex.Message);}
      } else {
-      Data.Write(pendingResponse,new OpenResult {Success=true,Message="뷰 "+opened+"/"+total+"개 열림 · 확대 위치 "+zoomed+"개"+(restoreNotes.Count>0?" · 일부 복원 제한: "+String.Join("; ",restoreNotes.ToArray()):"")});
+      string views="뷰 "+opened+"/"+total+"개 열림 · 확대 위치 "+zoomed+"개";
+      if(restoreNotes.Count>0)views+=" · 일부 복원 제한: "+String.Join("; ",restoreNotes.ToArray());
+      Data.Write(pendingResponse,new OpenResult {Success=true,Message=String.IsNullOrEmpty(pendingOpenNote)?views:pendingOpenNote+" · "+views});
       pending=null;restoring=null;nextCapture=DateTime.MinValue;
      }
      return;
@@ -58,10 +62,13 @@ namespace OpenMemory {
       if(Data.Normalize(request.Path).Length == 0 || !Data.IsRevit(request.Path) || !File.Exists(request.Path)) throw new InvalidOperationException("지원하지 않거나 찾을 수 없는 모델 경로");
       File.Delete(path); // Claim once; no replay if a modal dialog postpones processing.
       var already = app.Application.Documents.Cast<Document>().FirstOrDefault(d=>!d.IsLinked && d.PathName.Equals(request.Path,StringComparison.OrdinalIgnoreCase));
-      var ui=app.OpenAndActivateDocument(already==null?request.Path:already.PathName);
+      bool continuedWithoutReferences=false;
+      var ui=already==null?RevitOpen.OpenAndActivate(app,request.Path,out continuedWithoutReferences)
+                           :app.OpenAndActivateDocument(already.PathName);
+      if(continuedWithoutReferences)result.Message="해결되지 않은 참조를 무시하고 프로젝트를 열었습니다.";
       if(request.RevitViews!=null && request.RevitViews.Count>0) {
        restoring=ui;pending=new Queue<RevitViewState>(request.RevitViews.Where(v=>v!=null).OrderBy(v=>v.Active?0:1).Take(128).OrderBy(v=>v.Active?1:0));
-       pendingResponse=response;total=request.RevitViews.Count;opened=0;zoomed=0;restoreNotes=new List<string>();
+       pendingResponse=response;pendingOpenNote=result.Message;total=request.RevitViews.Count;opened=0;zoomed=0;restoreNotes=new List<string>();
        if(total>128)restoreNotes.Add("128개 초과 뷰는 생략됨");
        current=null;return;
       }
@@ -82,6 +89,27 @@ namespace OpenMemory {
     }
     Data.Write(StatePath,s);
    } catch { /* Do not interrupt the user's modeling session for helper I/O errors. */ }
+  }
+ }
+ internal static class RevitOpen {
+  const string UnresolvedReferencesDialog="TaskDialog_Unresolved_References";
+
+  internal static UIDocument OpenAndActivate(UIApplication app,string path,out bool continuedWithoutReferences) {
+   bool continued=false;
+   EventHandler<DialogBoxShowingEventArgs> chooseContinue=(sender,args)=>{
+    var dialog=args as TaskDialogShowingEventArgs;
+    if(dialog!=null && String.Equals(dialog.DialogId,UnresolvedReferencesDialog,StringComparison.Ordinal) &&
+       dialog.OverrideResult((int)TaskDialogResult.CommandLink2))continued=true;
+   };
+
+   // Limit the Revit dialog override to this one OpenMemory model open.
+   app.DialogBoxShowing+=chooseContinue;
+   try {
+    return app.OpenAndActivateDocument(path);
+   } finally {
+    app.DialogBoxShowing-=chooseContinue;
+    continuedWithoutReferences=continued;
+   }
   }
  }
  public static class RevitViews {

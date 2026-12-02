@@ -137,7 +137,7 @@ namespace OpenMemory {
     var manifest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Autodesk","Revit","Addins",year,"OpenMemory.addin");
     if(!File.Exists(manifest)) {
      using(var p=Process.Start(new ProcessStartInfo(e.Executable,Desktop.Quote(e.Path)){UseShellExecute=true})){}
-     return "Revit 모델 열기 요청 전달 (연결 설정 없음 · 뷰 복원 미지원)";
+     return "Revit 모델 열기 요청 전달 (연결 설정 없음 · 뷰 복원과 참조 경고 자동 처리 미지원)";
     }
     bool running = Process.GetProcessesByName("Revit").Any(p=> { try { using(p) return p.MainModule.FileName.Equals(e.Executable,StringComparison.OrdinalIgnoreCase); } catch { return false; } });
     if(!running) using(var p = Process.Start(new ProcessStartInfo(e.Executable) { UseShellExecute = true })) {}

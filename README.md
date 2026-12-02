@@ -14,7 +14,7 @@ Mac판은 첫 미리보기입니다. 실제 macOS 빌드·단위 검사·앱 실
 
 ## Windows 배포
 
-[OpenMemory 2.6.1 설치 파일](release/OpenMemory-Setup-2.6.1-x64.exe) · [사용설명서](사용설명서.txt) · [검증 결과](검증결과.md)
+[OpenMemory 2.6.2 설치 파일](release/OpenMemory-Setup-2.6.2-x64.exe) · [사용설명서](사용설명서.txt) · [검증 결과](검증결과.md)
 
 OpenMemory 최상위 폴더에는 Windows `.exe`와 macOS `.pkg` 설치마법사를 운영체제별 최신 버전 하나씩 둡니다. 빌드가 끝나면 최신 파일을 복사하고 같은 운영체제의 이전 복사본을 정리합니다. 이전 배포판은 배포 폴더와 GitHub 릴리즈에서 확인할 수 있습니다.
 
@@ -36,6 +36,7 @@ Windows 10/11 x64, .NET Framework 4.8 이상. 한국어 Inno Setup 6.4.3 마법�
 
 - Office/AutoCAD/한글/Adobe COM, Revit 추가 기능, 선택 Adobe CEP를 통해 감지된 파일 경로를 보관합니다. 연결되지 않은 앱은 제목 보관과 프로그램 실행으로 처리합니다.
 - Revit 연결 DLL은 설치 경로에 두고 사용자별 .addin으로 연결합니다. 이미 실행 중인 Revit은 재시작이 필요합니다.
+- OpenMemory를 통해 Revit 모델을 열 때 **해결되지 않은 참조** 창이 뜨면 **무시하고 계속 프로젝트 열기**를 선택하고 복원 결과에 기록합니다. 누락된 링크는 나중에 Revit의 링크 관리에서 확인할 수 있습니다.
 - Adobe CEP는 문서 목록 조회만 수행합니다. 실제 Adobe 앱들의 파일 재열기는 전체 검증하지 않았습니다. Figma 파일 링크 수집은 구현하지 않았습니다.
 - 브라우저는 마지막 종료 세션 복원을 요청합니다. 저장 시점 탭 목록은 아닙니다.
 - GetWindowPlacement/SetWindowPlacement로 최상위 창을 기록·복원합니다. 작업 영역 좌표를 일관되게 사용하고 모니터가 달라지면 화면 안으로 조정합니다.
